@@ -15,6 +15,7 @@
 | `stage5-20261224-cleanup` | 依清理清單移除舊程式、整理文件 |
 | `fix-20261224-dist-samples` | 修正打包版兩個示範 PAD 按鈕找不到檔案 |
 | `docs-20261224-claude-md` | 新增 `CLAUDE.md`，讓其他電腦的新對話讀得到進度與工作方式 |
+| `docs-20261224-work-rules` | 工作約定寫進 `GEMINI.md` |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -23,6 +24,16 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　工作約定寫進 GEMINI.md
+
+**改了什麼**
+- `GEMINI.md`：新增可退回、推送前先問、保護 PAD 轉調、刪除前先給清單四條；收工步驟改為經同意才推送。
+- `CLAUDE.md`：工作方式改為指向 `GEMINI.md`，不重複抄寫。
+
+**退回**：`git revert docs-20261224-work-rules`
 
 ---
 
