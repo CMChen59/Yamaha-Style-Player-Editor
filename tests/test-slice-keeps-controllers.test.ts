@@ -5,7 +5,7 @@ import { YamahaStyleModifier } from '../src/core/writer/style-modifier';
 import { MidiSongAnalyzer } from '../src/core/parser/midi-song-analyzer';
 import { MidiSliceAssembler } from '../src/core/writer/midi-slice-assembler';
 import { MidiPartAssignMatrix } from '../src/core/writer/midi-part-assign-matrix';
-import type { YamahaFileParsed } from '../src/core/models/midi-types';
+import type { YamahaFileParsed } from '../src/core/models/types';
 
 describe('切片後控制器保留', () => {
   const midi = YamahaParser.parse(new Uint8Array(fs.readFileSync('容易受伤的女人.mid')));

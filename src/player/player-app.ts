@@ -24,6 +24,7 @@ import { MidiSliceAssembler, type MidiSliceAssembleResult } from '../core/writer
 import { YamahaStyleSynthesizer } from '../core/writer/style-synthesizer';
 import { ChordTransposer, POPULAR_AUDITION_CHORDS, CHORD_TYPE_INTERVALS, type ChordDefinition, type ChordType } from '../core/writer/chord-transposer';
 import { findYamahaVoice, searchYamahaVoices, VOICE_CATEGORIES, getLegacyAliasesForVoice, type YamahaVoice } from '../core/data/yamaha-voices';
+import { UnsavedTracker, snapshotPad, restorePad, type PadSnapshot } from './edit-safety';
 import {
   MidiPartAssignMatrix,
   YAMAHA_ARRANGER_PARTS,
@@ -183,6 +184,15 @@ export class PlayerApp {
   private padStudioStatusMsg: HTMLElement | null = null;
   private currentPadDiagnosis: PadProjectDiagnosis | null = null;
   private initialPadDiagnosis: PadProjectDiagnosis | null = null;
+  // 防資料遺失：未匯出變更偵測與清空 Pad 的復原快照
+  private unsavedTracker = new UnsavedTracker();
+  private clearedPads = new WeakMap<YamahaFileParsed, Map<number, {
+    snapshot: PadSnapshot;
+    originalNotes: Array<{ note: number; startTick: number; durationTick: number; velocity: number }>;
+    selected: boolean;
+    pitchState: string;
+  }>>();
+
   private originalPadTrackNotes: Map<number, Array<{ note: number; startTick: number; durationTick: number; velocity: number }>> = new Map();
   private selectedPadNumsForTranspose: Set<number> = new Set([1, 2, 3, 4]);
   private expandedPadAdvancedNums: Set<number> = new Set();
@@ -282,6 +292,13 @@ export class PlayerApp {
         alert(`🎉 恭喜！已一鍵全自動切片裝配完成：\n【${secNames}】\n共 ${sections.length} 個直通段落已整合進伴奏專案，現為您自動切換至 STY 伴奏工作台！`);
         this.setWorkspace('STY');
       },
+    });
+
+    // 有未匯出的變更時，重新整理或關閉分頁前先提醒
+    window.addEventListener('beforeunload', (e) => {
+      if (!this.hasUnexportedChanges()) return;
+      e.preventDefault();
+      e.returnValue = '';
     });
 
     this.setFocusedChannel(8); // 預設聚焦 CH 9 Rhythm 1
@@ -987,6 +1004,19 @@ export class PlayerApp {
   }
 
   private parseAndLoadBytes(bytes: Uint8Array, name: string) {
+    const previous = this.currentParsed;
+    this.loadParsedBytes(bytes, name);
+    if (this.currentParsed && this.currentParsed !== previous) {
+      this.unsavedTracker.markClean(this.currentParsed);
+    }
+  }
+
+  private hasUnexportedChanges(): boolean {
+    const projects = [this.currentParsed, this.savedPadParsed, this.workingStyleParsed, this.savedStyleParsed];
+    return [...new Set(projects)].some((p) => p !== null && p !== this.sourceSongParsed && this.unsavedTracker.isDirty(p));
+  }
+
+  private loadParsedBytes(bytes: Uint8Array, name: string) {
     try {
       const isPadFile = /\.pad$/i.test(name.trim());
       const parsed = YamahaParser.parse(bytes, isPadFile ? 'PAD' : 'STY');
@@ -2376,6 +2406,7 @@ export class PlayerApp {
     }
     try {
       const bytes = YamahaWriter.write(target);
+      this.unsavedTracker.markClean(target);
       const blob = new Blob([bytes as any], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -4972,6 +5003,7 @@ export class PlayerApp {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      this.unsavedTracker.markClean(this.currentParsed);
 
       // 4. 提供成功回饋
       alert(
@@ -5595,6 +5627,7 @@ export class PlayerApp {
                 <button type="button" class="midi-locator-btn btn-pad-card-voice-timeline" data-pad-num="${t.padNum}" data-channel="${t.channel}" style="padding: 2px 6px; font-size: 0.71rem; color: #6ee7b7; border-color: rgba(52,211,153,0.4);" title="開啟此 Pad 的曲中音色時間軸，可新增臨時客串或中途換樂器">🔄曲中換音色</button>
                 <button type="button" class="midi-locator-btn btn-pad-card-clone" data-pad-num="${t.padNum}" style="padding: 2px 6px; font-size: 0.71rem; color: #7dd3fc;" title="將此 Pad 的音符、音色與混音複製到選定的目標 Pad">📋複製</button>
                 <button type="button" class="midi-locator-btn btn-pad-card-clear" data-pad-num="${t.padNum}" style="padding: 2px 6px; font-size: 0.71rem; color: #fda4af; border-color: rgba(244,63,94,0.35);" title="一鍵清空此 Pad 的所有音符">🗑️清空</button>
+                ${this.clearedPads.get(this.currentParsed!)?.has(t.padNum) ? `<button type="button" class="midi-locator-btn btn-pad-card-unclear" data-pad-num="${t.padNum}" style="padding: 2px 6px; font-size: 0.71rem; color: #fde68a; border-color: rgba(251,191,36,0.5);" title="找回清空前的音符">↩ 復原</button>` : ''}
               </div>
             </div>
           </div>
@@ -5858,12 +5891,32 @@ export class PlayerApp {
       });
     });
 
+    // 復原剛清空的 Pad
+    this.padCardsGrid.querySelectorAll('.btn-pad-card-unclear').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.undoClearPad(parseInt((btn as HTMLElement).getAttribute('data-pad-num') || '1', 10));
+      });
+    });
+
     // 清空此 Pad 音符
     this.padCardsGrid.querySelectorAll('.btn-pad-card-clear').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (!this.currentParsed) return;
         const padNum = parseInt((btn as HTMLElement).getAttribute('data-pad-num') || '1', 10);
+        const noteCount = YamahaPadModifier.extractTrackNotes(this.currentParsed.tracks[padNum]).length;
+        if (noteCount > 0) {
+          if (!window.confirm(`確定要清空 Pad ${padNum} 的 ${noteCount} 顆音符嗎？\n\n清空後可按該卡片上的「↩ 復原」找回。`)) return;
+          const byPad = this.clearedPads.get(this.currentParsed) ?? new Map();
+          byPad.set(padNum, {
+            snapshot: snapshotPad(this.currentParsed, padNum),
+            originalNotes: (this.originalPadTrackNotes.get(padNum) ?? []).map((n) => ({ ...n })),
+            selected: this.selectedPadNumsForTranspose.has(padNum),
+            pitchState: this.padPitchState(),
+          });
+          this.clearedPads.set(this.currentParsed, byPad);
+        }
         YamahaPadModifier.clearPadTrackNotes(this.currentParsed, padNum);
         this.originalPadTrackNotes.set(padNum, []);
         this.selectedPadNumsForTranspose.delete(padNum);
@@ -5975,6 +6028,30 @@ export class PlayerApp {
   /**
    * 內部輔助：當 Pad 小節數、複製或清空軌道變更後，重新同步播放引擎與下方鋼琴捲軸
    */
+  /** 目前的移調狀態；清空後若調性變了，復原回來的音高會和其他 Pad 不一致 */
+  private padPitchState(): string {
+    return `${this.currentPadTotalSemitoneShift}`;
+  }
+
+  private undoClearPad(padNum: number) {
+    const parsed = this.currentParsed;
+    const entry = parsed ? this.clearedPads.get(parsed)?.get(padNum) : undefined;
+    if (!parsed || !entry) return;
+
+    if (entry.pitchState !== this.padPitchState()) {
+      window.alert(`清空 Pad ${padNum} 之後調性已經改變，直接復原會和其他 Pad 不同調。\n\n請先把調性調回清空當時的狀態，再按「↩ 復原」。`);
+      return;
+    }
+    const current = YamahaPadModifier.extractTrackNotes(parsed.tracks[padNum]).length;
+    if (current > 0 && !window.confirm(`Pad ${padNum} 目前有 ${current} 顆音符，復原會覆蓋它們。要繼續嗎？`)) return;
+
+    restorePad(parsed, padNum, entry.snapshot);
+    this.originalPadTrackNotes.set(padNum, entry.originalNotes);
+    if (entry.selected) this.selectedPadNumsForTranspose.add(padNum);
+    this.clearedPads.get(parsed)!.delete(padNum);
+    this.refreshPadStudioEngineAndSnapshots(`↩ 已復原 Pad ${padNum} 清空前的內容`);
+  }
+
   private refreshPadStudioEngineAndSnapshots(statusMessage: string) {
     if (!this.currentParsed || this.currentParsed.format !== 'PAD') return;
     const analysis = MidiSongAnalyzer.analyze(this.currentParsed, this.currentFileName);
@@ -6045,6 +6122,7 @@ export class PlayerApp {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      this.unsavedTracker.markClean(this.currentParsed);
 
       if (this.padStudioStatusMsg) {
         this.padStudioStatusMsg.textContent = `🎉 已成功匯出下載：${downloadName} (${bytes.byteLength} bytes)`;
