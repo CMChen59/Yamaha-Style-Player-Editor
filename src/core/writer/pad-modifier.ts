@@ -582,6 +582,7 @@ export class YamahaPadModifier {
       .map(t => ({
         padNum: t.padNum,
         category: t.voiceInfo.category,
+        voiceName: t.voiceInfo.voiceName,
         pitchMin: t.pitchMin!,
         pitchMax: t.pitchMax!,
         avgPitch: t.avgPitch ?? (t.pitchMin! + t.pitchMax!) / 2,
@@ -3062,7 +3063,7 @@ export class YamahaPadModifier {
     const autoBoostVolume = options.autoBoostVolume ?? true;
     const autoFitSweetSpot = options.autoFitSweetSpot ?? false;
     const normalizeToCM7 = options.normalizeToCM7 ?? false;
-    const sweetProfile = !effVoice.isDrum ? getSweetSpotProfile(effVoice.category) : null;
+    const sweetProfile = !effVoice.isDrum ? getSweetSpotProfile(effVoice.category, effVoice.voiceName) : null;
 
     let appliedSemitoneShift = 0;
     let detectedSourceChordRoot: string | undefined = undefined;

@@ -45,10 +45,46 @@ export const INSTRUMENT_SWEET_SPOTS: Record<string, InstrumentSweetSpot> = {
   Legacy:     { category: 'Legacy',     sweetMin: 36, sweetMax: 96, idealCenter: 72, labelZh: 'GM/XG 經典 (C2 ~ C7)' },
 };
 
-/** 取得指定樂器分類的黃金音域；Drums 回傳 null (不適用)，未知分類回傳通用範圍 */
-export function getSweetSpotProfile(category: string | undefined | null): InstrumentSweetSpot | null {
+/**
+ * 依具體音色名稱覆寫之寬音域 / 高音樂器規則（優先於一般分類上限）：
+ * - 豎琴 (OrchestralHarp)、揚琴 (YangQin)、撥弦鐘琴 (PizzicatoGlocken)：高音清脆，不套用拉弦 E6(88) 上限
+ * - 古箏/大正琴 (Koto/TaishoKoto/GuZheng)、卡林巴拇指琴 (Kalimba)：被歸類在 Guitar(81) 但高音清亮
+ * - 曼陀林/烏克麗麗/琵琶/斑鳩 (Mandolin/Ukulele/PiPa/Banjo)：高音撥弦，甜區高於一般吉他 A5(81)
+ * - 短笛 (Piccolo)：比長笛高一八度，高音區為本色
+ */
+const VOICE_NAME_SWEET_SPOT_OVERRIDES: Array<{ pattern: RegExp; profile: InstrumentSweetSpot }> = [
+  {
+    pattern: /harp|豎琴|yang\s*qin|揚琴|glocken|鐘琴/i,
+    profile: { category: 'Strings', sweetMin: 36, sweetMax: 96, idealCenter: 72, labelZh: '豎琴 / 揚琴 / 鐘琴 (C2 ~ C7)' },
+  },
+  {
+    pattern: /koto|gu\s*zheng|古箏|大正琴|kalimba|拇指琴/i,
+    profile: { category: 'Guitar', sweetMin: 48, sweetMax: 96, idealCenter: 72, labelZh: '古箏 / 卡林巴 (C3 ~ C7)' },
+  },
+  {
+    pattern: /mandolin|曼陀林|ukulele|烏克麗麗|pipa|琵琶|banjo|斑鳩/i,
+    profile: { category: 'Guitar', sweetMin: 48, sweetMax: 88, idealCenter: 72, labelZh: '高音撥弦 (C3 ~ E6)' },
+  },
+  {
+    pattern: /piccolo|短笛/i,
+    profile: { category: 'Woodwind', sweetMin: 74, sweetMax: 96, idealCenter: 86, labelZh: '短笛 (D5 ~ C7)' },
+  },
+];
+
+/** 取得指定樂器分類的黃金音域；Drums 回傳 null (不適用)，特殊高音/寬音域音色依 voiceName 覆寫，未知分類回傳通用範圍 */
+export function getSweetSpotProfile(
+  category: string | undefined | null,
+  voiceName?: string | null
+): InstrumentSweetSpot | null {
   if (!category) return DEFAULT_SWEET_SPOT;
   if (category === 'Drums') return null;
+  if (voiceName) {
+    for (const rule of VOICE_NAME_SWEET_SPOT_OVERRIDES) {
+      if (rule.pattern.test(voiceName)) {
+        return rule.profile;
+      }
+    }
+  }
   return INSTRUMENT_SWEET_SPOTS[category] ?? DEFAULT_SWEET_SPOT;
 }
 
@@ -56,6 +92,7 @@ export function getSweetSpotProfile(category: string | undefined | null): Instru
 export interface SweetSpotTrackInput {
   padNum: number;
   category: string;
+  voiceName?: string;
   pitchMin: number;
   pitchMax: number;
   avgPitch: number;
@@ -93,7 +130,7 @@ export function evaluateShiftRoute(tracks: SweetSpotTrackInput[], semitones: num
   let violation = 0;
   let centerDistance = 0;
   for (const t of tracks) {
-    const p = getSweetSpotProfile(t.category);
+    const p = getSweetSpotProfile(t.category, t.voiceName);
     if (!p) continue;
     const newMin = t.pitchMin + semitones;
     const newMax = t.pitchMax + semitones;
@@ -123,6 +160,10 @@ export function evaluateShiftRoute(tracks: SweetSpotTrackInput[], semitones: num
 /** 重心距離需改善超過此半音數，才會捨棄「向上走」改採「向下走」 (避免無謂降八度、保留明亮度) */
 export const CENTER_SWITCH_HYSTERESIS = 4;
 
+/** 近距離向上移調門檻 (如 +1 ~ +5，向上距離小於向下 -11 ~ -7) 與其允許之輕微超標緩衝 (半音) */
+export const NEAR_UP_MAX_SEMITONES = 5;
+export const NEAR_UP_OVERFLOW_TOLERANCE = 2;
+
 export interface SweetSpotRouteDecision {
   semitones: number;
   upSemitones: number;
@@ -135,7 +176,10 @@ export interface SweetSpotRouteDecision {
 
 /**
  * 在「目標調性不變」前提下，於高八度 (up) 與低八度 (down = up - 12) 兩條路線擇一。
- * 判定順序：1) 總違規半音數較少者；2) 違規相同時，重心距離明顯較近者 (需改善 ≥ 4 半音)；3) 否則優先向上。
+ * 判定順序：
+ * 1) 總違規半音數較少者（但若屬近距離向上移調 <= +5 且僅輕微超標 <= 2 半音，維持向上避免低音部過度下沉）；
+ * 2) 違規相同時，重心距離明顯較近者 (需改善 ≥ 4 半音)；
+ * 3) 否則優先向上。
  * 整組軌道共用同一個結果 (Global Coherent Shift)，確保多軌接力旋律不斷層。
  */
 export function decideOctaveRoute(tracks: SweetSpotTrackInput[], upSemitones: number): SweetSpotRouteDecision {
@@ -148,8 +192,13 @@ export function decideOctaveRoute(tracks: SweetSpotTrackInput[], upSemitones: nu
   if (upSemitones === 0) {
     reasonZh = '同調性，無需位移';
   } else if (down.violation < up.violation) {
-    chosen = 'down';
-    reasonZh = `向上 (+${upSemitones}) 會讓旋律超出樂器黃金音域 ${up.violation} 半音，改走低八度路線 (${downSemitones})`;
+    if (upSemitones <= NEAR_UP_MAX_SEMITONES && up.violation <= NEAR_UP_OVERFLOW_TOLERANCE) {
+      chosen = 'up';
+      reasonZh = `向上 (+${upSemitones}) 距離較近且僅輕微超出甜區 ${up.violation} 半音，優先維持高八度避免低音部過度下沉`;
+    } else {
+      chosen = 'down';
+      reasonZh = `向上 (+${upSemitones}) 會讓旋律超出樂器黃金音域 ${up.violation} 半音，改走低八度路線 (${downSemitones})`;
+    }
   } else if (up.violation < down.violation) {
     reasonZh = `向下 (${downSemitones}) 會讓旋律低於樂器黃金音域 ${down.violation} 半音，維持高八度路線 (+${upSemitones})`;
   } else if (up.centerDistance - down.centerDistance >= CENTER_SWITCH_HYSTERESIS) {

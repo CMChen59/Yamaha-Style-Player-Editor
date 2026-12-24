@@ -270,7 +270,7 @@ export class SingleTrackEditor {
   public getActiveSweetSpotProfile(): InstrumentSweetSpot | null {
     if (styPlaybackEngine.isChannelDrum(this.channel)) return null;
     const category = this.voiceInfo?.category || (this.channel === 10 ? 'Bass' : 'Piano');
-    return getSweetSpotProfile(category);
+    return getSweetSpotProfile(category, this.voiceInfo?.voiceName);
   }
 
   /**

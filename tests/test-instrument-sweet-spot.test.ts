@@ -84,4 +84,53 @@ describe('任務 4-1C 模組一：樂器黃金音域與八度路線決策', () =
     expect(smart.baseSemitoneShift).toBe(-5);
     expect(YamahaPadModifier.transposePadKey(load(), { sourceKey: 'Am', targetKey: 'Em', useSweetSpot: true, direction: 'up' }).baseSemitoneShift).toBe(7);
   });
+
+  it('豎琴/揚琴/古箏/卡林巴/高音撥弦/短笛等寬音域與高音樂器，依音色名稱正確套用放寬上限', () => {
+    expect(getSweetSpotProfile('Strings', 'OrchestralHarp')!.sweetMax).toBe(96);
+    expect(getSweetSpotProfile('Strings', '豎琴')!.sweetMax).toBe(96);
+    expect(getSweetSpotProfile('Strings', 'YangQin')!.sweetMax).toBe(96);
+    expect(getSweetSpotProfile('Strings', 'PizzicatoGlocken')!.sweetMax).toBe(96);
+    expect(getSweetSpotProfile('Strings', 'Live! Strings')!.sweetMax).toBe(88);
+
+    expect(getSweetSpotProfile('Guitar', 'Koto')!.sweetMax).toBe(96);
+    expect(getSweetSpotProfile('Guitar', 'TaishoKoto')!.sweetMax).toBe(96);
+    expect(getSweetSpotProfile('Guitar', 'Kalimba')!.sweetMax).toBe(96);
+    expect(getSweetSpotProfile('Guitar', 'Mandolin')!.sweetMax).toBe(88);
+    expect(getSweetSpotProfile('Guitar', 'Ukulele')!.sweetMax).toBe(88);
+    expect(getSweetSpotProfile('Guitar', 'PiPa')!.sweetMax).toBe(88);
+    expect(getSweetSpotProfile('Guitar', 'Banjo1')!.sweetMax).toBe(88);
+    expect(getSweetSpotProfile('Guitar', 'SteelGuitar')!.sweetMax).toBe(81);
+
+    expect(getSweetSpotProfile('Woodwind', 'Piccolo')!.sweetMax).toBe(96);
+    expect(getSweetSpotProfile('Woodwind', 'Flute')!.sweetMax).toBe(91);
+
+    // C -> F (+5)：豎琴最高音 C6(84) -> F6(89) 仍在 C7(96) 內，應維持 +5 而不拉低至 -7
+    const d = decideOctaveRoute(
+      [
+        { padNum: 2, category: 'Piano', pitchMin: 47, pitchMax: 77, avgPitch: 60 },
+        { padNum: 4, category: 'Strings', voiceName: 'OrchestralHarp', pitchMin: 65, pitchMax: 84, avgPitch: 75 },
+      ],
+      5
+    );
+    expect(d.chosen).toBe('up');
+    expect(d.semitones).toBe(5);
+  });
+
+  it('近距離向上移調 (如 C→F +5 vs -7) 若僅輕微超標 1~2 半音，優先維持向上避免低音部過度下沉', () => {
+    // Strings 上限 88：84 + 5 = 89 (僅超標 1 半音)，不應為了 1 半音把全組拖去走 -7
+    const d1 = decideOctaveRoute(
+      [
+        mk(2, 'Piano', 47, 77, 60),
+        mk(4, 'Strings', 65, 84, 75),
+      ],
+      5
+    );
+    expect(d1.chosen).toBe('up');
+    expect(d1.semitones).toBe(5);
+
+    // 但若向上 +5 超標達 4 半音 (如 Guitar 80+5=85 > 81)，則仍應改走低八度 -7
+    const d2 = decideOctaveRoute([mk(1, 'Guitar', 60, 80, 70)], 5);
+    expect(d2.chosen).toBe('down');
+    expect(d2.semitones).toBe(-7);
+  });
 });

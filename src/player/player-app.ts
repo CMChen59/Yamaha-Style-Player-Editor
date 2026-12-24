@@ -188,6 +188,7 @@ export class PlayerApp {
   private expandedPadAdvancedNums: Set<number> = new Set();
   private currentPadTotalSemitoneShift: number = 0;
   private lastTransposedKeySuffix: string = '';
+  private isManualPadShiftApplied: boolean = false;
   private userPreferredTargetKey: string | null = null;
 
   constructor() {
@@ -998,6 +999,7 @@ export class PlayerApp {
         this.currentPadDiagnosis = diag;
         this.initialPadDiagnosis = diag;
         this.currentPadTotalSemitoneShift = 0;
+    this.isManualPadShiftApplied = false;
 
         // 保存載入時的原始 4 軌音符基準快照，確保每次切換原調/目標調皆從原始音高精準計算，絕不重複疊加或竄改原調下拉選單
         this.originalPadTrackNotes.clear();
@@ -1020,16 +1022,9 @@ export class PlayerApp {
         const rpStr = `RP${(parsed.padConfig?.repeatFlags || [false, false, false, false]).map(f => (f ? '1' : '0')).join('')}`;
         this.labelStyleInfo.textContent = `格式: Multi Pad SMF1 (5 軌) ｜ 自動估算基準調: ${diag.estimatedKeyLabelZh} ｜ 控制碼: ${cmStr} / ${rpStr} ｜ 速度: ${this.baseBpm} BPM ｜ 總小節: ${analysis.totalBars} 小節 ｜ 總音符: ${analysis.totalNotes} 顆`;
 
-        // 預填原曲基準調 (使用者可隨時手動更改) 與預設目標調 (若使用者先前已選擇目標調則自動記憶保留)
+        // 預填原曲基準調 (使用者可隨時手動更改) 與預設目標調 (依原曲大/小調優先排序與對應預設值)
         if (this.selectPadSourceKey) {
-          this.selectPadSourceKey.value = diag.estimatedKey;
-        }
-        if (this.selectPadTargetKey) {
-          const defaultTarget = (this.userPreferredTargetKey && PAD_KEY_LIST.some(k => k.key === this.userPreferredTargetKey))
-            ? this.userPreferredTargetKey
-            : (diag.estimatedKey === 'Am' ? 'Em' : 'Am');
-          this.selectPadTargetKey.value = defaultTarget;
-          if (this.inputPadKeySuffix) this.inputPadKeySuffix.value = defaultTarget;
+          this.syncPadKeySelectOptions(diag.estimatedKey, true);
         }
 
         const firstActivePad = diag.tracks.find(t => t.noteCount > 0);
@@ -4330,11 +4325,33 @@ export class PlayerApp {
   /**
    * 開啟指定 Channel 的 Yamaha 原廠音色搜尋與選擇視窗 (Voice Picker Modal)
    */
-  public openVoicePickerForChannel(channel: number) {
+  public openVoicePickerForChannel(channel: number, padNumOverride?: number) {
     const part = this.getChannelPartDef(channel);
-    const currentVoice = styPlaybackEngine.getPartVoices().get(channel) || null;
-    this.voicePicker.open(channel, part.label, currentVoice, (targetCh, selectedVoice) => {
-      this.applyVoiceToChannel(targetCh, selectedVoice);
+    let label = part.label;
+    let currentVoice = styPlaybackEngine.getPartVoices().get(channel) || null;
+
+    // Multi Pad 模式下：直接採用該 Pad 小卡的真實音色 (避免軌內中途多重 PC 或自訂 MIDI 通道如 CH 8 導致顯示不同步與誤顯 PAD 8)
+    if (this.currentParsed && this.currentParsed.format === 'PAD') {
+      const diag = this.currentPadDiagnosis || YamahaPadModifier.analyzePadProject(this.currentParsed);
+      const padTrack = padNumOverride !== undefined
+        ? diag.tracks.find(t => t.padNum === padNumOverride)
+        : diag.tracks.find(t => t.channel === channel);
+      if (padTrack) {
+        label = `PAD ${padTrack.padNum} - ${padTrack.name}`;
+        currentVoice = {
+          channel,
+          msb: padTrack.voiceInfo.msb,
+          lsb: padTrack.voiceInfo.lsb,
+          pc: padTrack.voiceInfo.pc,
+          voiceName: padTrack.voiceInfo.voiceName,
+          category: padTrack.voiceInfo.category,
+          panelCode: padTrack.voiceInfo.panelCode,
+        };
+      }
+    }
+
+    this.voicePicker.open(channel, label, currentVoice, (targetCh, selectedVoice) => {
+      this.applyVoiceToChannel(targetCh, selectedVoice, padNumOverride);
     });
   }
 
@@ -4345,7 +4362,7 @@ export class PlayerApp {
    * 3. 即時更新面板伴奏小卡與頂部聚焦橫幅 / 單軌編輯器工具列
    * 4. 播放示範試聽樂句 (Audition Phrase)
    */
-  public applyVoiceToChannel(channel: number, voice: YamahaVoice) {
+  public applyVoiceToChannel(channel: number, voice: YamahaVoice, padNumOverride?: number) {
     // 若處於 STY 伴奏模式且該聲部尚未啟用，自動走一鍵啟用流程 (自動建立 CASM 轉調規則與控制器快照)
     if (!styPlaybackEngine.getIsSongMode() && !this.isChannelActive(channel)) {
       this.activateChannel(channel, voice);
@@ -4359,8 +4376,10 @@ export class PlayerApp {
       // 若為 Multi Pad (.PAD) 模式，同步寫入該 Pad 的二進位 MSB/LSB/PC
       if (this.currentParsed && this.currentParsed.format === 'PAD') {
         const diag = this.currentPadDiagnosis || YamahaPadModifier.analyzePadProject(this.currentParsed);
-        const padTrack = diag.tracks.find(t => t.channel === channel);
-        const padNum = padTrack ? padTrack.padNum : (channel + 1);
+        const padTrack = padNumOverride !== undefined
+          ? diag.tracks.find(t => t.padNum === padNumOverride)
+          : diag.tracks.find(t => t.channel === channel);
+        const padNum = padNumOverride ?? (padTrack ? padTrack.padNum : (channel + 1));
         if (padNum >= 1 && padNum <= 4) {
           YamahaPadModifier.setPadMixing(this.currentParsed, padNum, {
             bankMsb: voice.msb,
@@ -4522,20 +4541,63 @@ export class PlayerApp {
   }
 
   /**
+   * 依據原曲基準調為大調或小調，動態排序「原曲基準調」與「轉換目標調性」下拉選單：
+   * - 原曲為大調時：大調選項置頂顯示，預設目標調亦為大調（如 C ➔ F）
+   * - 原曲為小調時：小調選項置頂顯示，預設目標調亦為小調（如 Am ➔ Em）
+   */
+  private syncPadKeySelectOptions(sourceKey: string, isInitialLoad: boolean = false) {
+    if (!this.selectPadSourceKey || !this.selectPadTargetKey) return;
+
+    const srcDef = YamahaPadModifier.resolvePadKeyDefinition(sourceKey);
+    const isMinor = srcDef.isMinor;
+    const majorKeys = PAD_KEY_LIST.filter(k => !k.isMinor);
+    const minorKeys = PAD_KEY_LIST.filter(k => k.isMinor);
+
+    const buildGroupedHtml = (preferMinor: boolean) => {
+      const majorGroup = `<optgroup label="🎵 大調 (Major)">${majorKeys.map(k => `<option value="${k.key}">${k.labelZh}</option>`).join('')}</optgroup>`;
+      const minorGroup = `<optgroup label="🎶 小調 (Minor)">${minorKeys.map(k => `<option value="${k.key}">${k.labelZh}</option>`).join('')}</optgroup>`;
+      return preferMinor ? `${minorGroup}${majorGroup}` : `${majorGroup}${minorGroup}`;
+    };
+
+    const groupedHtml = buildGroupedHtml(isMinor);
+    const prevTarget = isInitialLoad
+      ? (this.userPreferredTargetKey || '')
+      : (this.selectPadTargetKey.value || '');
+
+    this.selectPadSourceKey.innerHTML = groupedHtml;
+    this.selectPadSourceKey.value = srcDef.key;
+
+    this.selectPadTargetKey.innerHTML = groupedHtml;
+    const prevTargetDef = prevTarget && PAD_KEY_LIST.some(k => k.key === prevTarget)
+      ? YamahaPadModifier.resolvePadKeyDefinition(prevTarget)
+      : null;
+
+    // 僅當先前選取的目標調與目前原曲同屬大調或同屬小調時才保留；否則自動切換為同性質的預設目標調
+    let nextTarget: string;
+    if (prevTargetDef && prevTargetDef.isMinor === isMinor) {
+      nextTarget = prevTargetDef.key;
+    } else if (isMinor) {
+      nextTarget = srcDef.key === 'Am' ? 'Em' : 'Am';
+    } else {
+      nextTarget = srcDef.key === 'C' ? 'F' : 'C';
+    }
+
+    this.selectPadTargetKey.value = nextTarget;
+    if (this.inputPadKeySuffix) {
+      this.inputPadKeySuffix.value = nextTarget;
+    }
+  }
+
+  /**
    * 初始化 Multi Pad (.PAD) 調性平移與 4 軌修改工作台控制項與事件
    */
   private initPadStudioControls() {
     if (!this.selectPadSourceKey || !this.selectPadTargetKey) return;
 
-    const optionsHtml = PAD_KEY_LIST.map(
-      (k) => `<option value="${k.key}">${k.labelZh}</option>`
-    ).join('');
-    this.selectPadSourceKey.innerHTML = optionsHtml;
-    this.selectPadTargetKey.innerHTML = optionsHtml;
-    this.selectPadSourceKey.value = 'Am';
-    this.selectPadTargetKey.value = 'Em';
+    this.syncPadKeySelectOptions('Am', true);
 
     const onTargetKeyChange = () => {
+      this.isManualPadShiftApplied = false;
       if (this.inputPadKeySuffix && this.selectPadTargetKey) {
         this.inputPadKeySuffix.value = this.selectPadTargetKey.value;
       }
@@ -4550,6 +4612,10 @@ export class PlayerApp {
     };
 
     const onSourceKeyChange = () => {
+      this.isManualPadShiftApplied = false;
+      if (this.selectPadSourceKey) {
+        this.syncPadKeySelectOptions(this.selectPadSourceKey.value, false);
+      }
       this.updatePadKeyBadge();
       this.updatePadShiftPreview();
       // 若先前已套用過平移，使用者切換基準調時自動以新基準調重新平移
@@ -4561,6 +4627,7 @@ export class PlayerApp {
     this.selectPadSourceKey.addEventListener('change', onSourceKeyChange);
     this.selectPadTargetKey.addEventListener('change', onTargetKeyChange);
     this.selectPadShiftDir?.addEventListener('change', () => {
+      this.isManualPadShiftApplied = false;
       this.updatePadShiftPreview();
       if (this.currentPadTotalSemitoneShift !== 0) {
         this.applyPadTransposition();
@@ -4568,6 +4635,7 @@ export class PlayerApp {
     });
 
     this.btnApplyPadTranspose?.addEventListener('click', () => {
+      this.isManualPadShiftApplied = false;
       this.applyPadTransposition();
     });
 
@@ -4600,19 +4668,38 @@ export class PlayerApp {
       });
     });
 
-    // 半音與八度微調按鈕 (基於當前已套用之位移再增減)
-    document.getElementById('btn-pad-semi-minus')?.addEventListener('click', () => {
-      this.applyPadTransposition(this.currentPadTotalSemitoneShift - 1);
-    });
-    document.getElementById('btn-pad-semi-plus')?.addEventListener('click', () => {
-      this.applyPadTransposition(this.currentPadTotalSemitoneShift + 1);
-    });
-    document.getElementById('btn-pad-oct-minus')?.addEventListener('click', () => {
-      this.applyPadTransposition(this.currentPadTotalSemitoneShift - 12);
-    });
-    document.getElementById('btn-pad-oct-plus')?.addEventListener('click', () => {
-      this.applyPadTransposition(this.currentPadTotalSemitoneShift + 12);
-    });
+    // 半音與八度微調按鈕 (基於當前已套用之位移再增減；若剛好切換為同一目標調的高/低八度路線，自動同步方向選單)
+    const applyOctaveOrSemiDelta = (delta: number) => {
+      const nextShift = this.currentPadTotalSemitoneShift + delta;
+      const srcKey = this.selectPadSourceKey?.value || 'Am';
+      const dstKey = this.selectPadTargetKey?.value || 'Em';
+      const initDiag = this.initialPadDiagnosis || this.currentPadDiagnosis;
+      const autoInfo = initDiag
+        ? YamahaPadModifier.recommendSemitoneShift(initDiag, srcKey, dstKey, 'auto', Array.from(this.selectedPadNumsForTranspose))
+        : YamahaPadModifier.calculateSemitoneShift(srcKey, dstKey, 'auto', 84, 96);
+
+      if (Math.abs(delta) === 12 && this.selectPadShiftDir) {
+        if (nextShift === autoInfo.downSemitones && autoInfo.downSemitones !== 0) {
+          this.selectPadShiftDir.value = 'down';
+          this.isManualPadShiftApplied = false;
+          this.applyPadTransposition();
+          return;
+        }
+        if (nextShift === autoInfo.upSemitones && autoInfo.upSemitones !== 0) {
+          this.selectPadShiftDir.value = 'up';
+          this.isManualPadShiftApplied = false;
+          this.applyPadTransposition();
+          return;
+        }
+      }
+      this.isManualPadShiftApplied = true;
+      this.applyPadTransposition(nextShift);
+    };
+
+    document.getElementById('btn-pad-semi-minus')?.addEventListener('click', () => applyOctaveOrSemiDelta(-1));
+    document.getElementById('btn-pad-semi-plus')?.addEventListener('click', () => applyOctaveOrSemiDelta(1));
+    document.getElementById('btn-pad-oct-minus')?.addEventListener('click', () => applyOctaveOrSemiDelta(-12));
+    document.getElementById('btn-pad-oct-plus')?.addEventListener('click', () => applyOctaveOrSemiDelta(12));
 
     // ▶ 4 軌齊奏試聽 / ⏹ 停止齊奏
     const btnPlayAll = document.getElementById('btn-pad-play-all') as HTMLButtonElement | null;
@@ -4686,6 +4773,7 @@ export class PlayerApp {
       }
     }
     this.currentPadTotalSemitoneShift = 0;
+    this.isManualPadShiftApplied = false;
     const srcKey = this.selectPadSourceKey?.value || this.initialPadDiagnosis?.estimatedKey || 'Am';
     this.lastTransposedKeySuffix = srcKey;
 
@@ -4731,10 +4819,17 @@ export class PlayerApp {
       : YamahaPadModifier.calculateSemitoneShift(srcKey, dstKey, dir, 84, 96);
     this.padShiftPreviewBadge.title = (shiftInfo as { reasonZh?: string }).reasonZh ?? '';
     const sign = shiftInfo.semitones > 0 ? `+${shiftInfo.semitones}` : `${shiftInfo.semitones}`;
+    const appliedSign = this.currentPadTotalSemitoneShift > 0
+      ? `+${this.currentPadTotalSemitoneShift}`
+      : `${this.currentPadTotalSemitoneShift}`;
     const isApplied = this.currentPadTotalSemitoneShift === shiftInfo.semitones && this.lastTransposedKeySuffix !== '';
-    this.padShiftPreviewBadge.textContent = isApplied
-      ? `✅ 已套用：${srcKey} ➔ ${dstKey} (位移: ${sign} 半音)`
-      : `預覽：${srcKey} ➔ ${dstKey} (位移: ${sign} 半音)`;
+    if (this.isManualPadShiftApplied && this.lastTransposedKeySuffix !== '') {
+      this.padShiftPreviewBadge.textContent = `✅ 已套用手動微調 (位移: ${appliedSign} 半音)`;
+    } else if (isApplied) {
+      this.padShiftPreviewBadge.textContent = `✅ 已套用：${srcKey} ➔ ${dstKey} (位移: ${sign} 半音)`;
+    } else {
+      this.padShiftPreviewBadge.textContent = `預覽：${srcKey} ➔ ${dstKey} (位移: ${sign} 半音)`;
+    }
   }
 
   /**
@@ -4905,7 +5000,7 @@ export class PlayerApp {
         ? `<span style="font-size: 0.68rem; padding: 1px 6px; border-radius: 4px; background: rgba(139, 92, 246, 0.22); border: 1px solid rgba(167, 139, 250, 0.45); color: #ddd6fe; white-space: nowrap;" title="此軌與其他 Pad 存在交錯接力或合奏關係，移調時全體同升同降以防旋律斷層">${relationBadge}</span>`
         : '';
 
-      const sweetProfile = getSweetSpotProfile(t.voiceInfo.category);
+      const sweetProfile = getSweetSpotProfile(t.voiceInfo.category, t.voiceInfo.voiceName);
       const isPitchOverflow = t.pitchMax !== null && sweetProfile !== null && t.pitchMax > sweetProfile.sweetMax;
       const overflowSemitones = isPitchOverflow ? t.pitchMax! - sweetProfile!.sweetMax : 0;
       const sweetWarningHtml = isPitchOverflow
@@ -4945,7 +5040,7 @@ export class PlayerApp {
 
           <!-- 音色選擇按鈕 (點擊開啟 SX920 2,395 音色庫) + 單軌八度微調按鈕組 -->
           <div style="display: flex; align-items: center; gap: 6px;">
-            <button type="button" class="btn-pad-card-voice" data-channel="${t.channel}"
+            <button type="button" class="btn-pad-card-voice" data-pad-num="${t.padNum}" data-channel="${t.channel}"
                     style="flex: 1; min-width: 0; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px; padding: 6px 9px; color: #f8fafc; font-size: 0.79rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left;"
                     title="點擊更換此 Pad 的 Yamaha PSR-SX920 樂器音色 (MSB/LSB/PC)">
               <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">🎹 ${t.voiceInfo.voiceName}</span>
@@ -5133,9 +5228,10 @@ export class PlayerApp {
     this.padCardsGrid.querySelectorAll('.btn-pad-card-voice').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        const padNum = parseInt((btn as HTMLElement).getAttribute('data-pad-num') || '1', 10);
         const ch = parseInt((btn as HTMLElement).getAttribute('data-channel') || '0', 10);
         this.setFocusedChannel(ch);
-        this.openVoicePickerForChannel(ch);
+        this.openVoicePickerForChannel(ch, padNum);
       });
     });
 
@@ -5344,7 +5440,7 @@ export class PlayerApp {
       if (!isSelected) continue;
 
       if (trk.padNum !== padNum && octaveDelta === -1 && trk.pitchMin !== null) {
-        const sweet = getSweetSpotProfile(trk.voiceInfo.category);
+        const sweet = getSweetSpotProfile(trk.voiceInfo.category, trk.voiceInfo.voiceName);
         const minSafe = sweet ? Math.max(36, sweet.sweetMin - 4) : 36;
         if (trk.pitchMin + semitoneDelta < minSafe) {
           skippedLowPads.push(trk.padNum);
@@ -5443,8 +5539,10 @@ export class PlayerApp {
         const expectedSuffix = this.inputPadKeySuffix?.value.trim() || dstKey;
 
         // 若使用者在介面上變更或指定了目標調 (且不同於基準調)，但尚未點擊套用，或位移狀態不符，在匯出前自動精準套用一次！
-        const isShiftSynced = (this.currentPadTotalSemitoneShift === shiftInfo.semitones) &&
-                              (this.lastTransposedKeySuffix === expectedSuffix);
+        // 若使用者剛剛執行過手動半音/八度微調 (isManualPadShiftApplied)，則尊重微調結果不覆蓋
+        const isShiftSynced = this.isManualPadShiftApplied ||
+                              ((this.currentPadTotalSemitoneShift === shiftInfo.semitones) &&
+                               (this.lastTransposedKeySuffix === expectedSuffix));
         if (!isShiftSynced && (srcKey !== dstKey || this.currentPadTotalSemitoneShift !== 0)) {
           console.log(`[PAD Export] 偵測到 UI 設定 (${srcKey} ➔ ${dstKey}, 位移 ${shiftInfo.semitones}) 與當前套用狀態不一致，匯出前自動執行平移...`);
           this.applyPadTransposition();
