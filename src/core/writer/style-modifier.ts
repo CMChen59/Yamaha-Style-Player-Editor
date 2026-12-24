@@ -782,8 +782,18 @@ export class YamahaStyleModifier {
       return a.index - b.index;
     });
 
+    // 音軌結束標記 (0x2F) 只能有一個且在最後；留在中途的話琴端會拒絕載入整個檔案
+    const isEndOfTrack = (e: MidiEvent) => e.type === 'meta' && e.metaType === 0x2f;
+    const body = annotated.filter(item => !isEndOfTrack(item.ev));
+    const endTick = annotated.reduce((max, item) => Math.max(max, item.absTick), newStartTick + sectionDuration);
+    body.push({
+      ev: { delta: 0, type: 'meta', metaType: 0x2f, metaData: new Uint8Array(0) },
+      absTick: endTick,
+      index: 9999999,
+    });
+
     let prev = 0;
-    track0.events = annotated.map(item => {
+    track0.events = body.map(item => {
       item.ev.delta = Math.max(0, item.absTick - prev);
       prev = item.absTick;
       return item.ev;

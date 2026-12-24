@@ -44,6 +44,25 @@ describe('切片產生的伴奏只含切入過的段落', () => {
     return names.sort();
   }
 
+  it('音軌結束標記只有一個，且落在最後一段的小節線上 (否則琴端無法載入)', () => {
+    let style = slice('Intro A', 1, 5);
+    style = slice('Main A', 6, 13, style);
+    style = slice('Main B', 14, 21, style);
+    style = slice('Ending B', 67, 72, style);
+
+    const reparsed = YamahaParser.parse(YamahaStyleSynthesizer.serializeToStyleFile(style), 'STY');
+    let tick = 0;
+    const endTicks: number[] = [];
+    let lastTick = 0;
+    for (const ev of reparsed.tracks[0].events) {
+      tick += ev.delta;
+      if (ev.type === 'meta' && ev.metaType === 0x2f) endTicks.push(tick);
+      lastTick = tick;
+    }
+    expect(endTicks).toEqual([lastTick]);
+    expect(lastTick % (reparsed.division * 4)).toBe(0);
+  });
+
   it('CASM 只列出實際存在的段落 (多列可能造成琴端無法載入)', () => {
     let style = slice('Intro A', 1, 5);
     expect(casmSections(YamahaStyleSynthesizer.serializeToStyleFile(style))).toEqual(['Intro A']);
