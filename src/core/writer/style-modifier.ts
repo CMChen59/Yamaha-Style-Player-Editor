@@ -163,30 +163,12 @@ export class YamahaStyleModifier {
     let curTick = 0;
     const annotated: Array<{ ev: MidiEvent; absTick: number; index: number }> = [];
 
-    // 建立段落清單與範圍
-    const sectionRanges = parsed.sections.map(s => {
-      const r = StyleRemixer.getSectionTickRange(parsed, s.name);
-      return { name: s.name, startTick: s.startTick, endTick: r ? r.endTick : s.startTick + (s.measureCount || 1) * 1920 * 4 };
-    });
-
+    // 此步驟只重整事件順序，不刪除任何事件。
+    // 舊範本的幽靈控制器已在寫入段落前由 clearSectionNotes / replaceSectionChannelNotes 清除；
+    // 若在此處再刪一次，會連來源 MIDI 的顫音、表情、踏板與使用者手繪曲線一起刪掉。
     for (let i = 0; i < track0.events.length; i++) {
       const ev = track0.events[i];
       curTick += ev.delta;
-
-      // 檢查是否落入某段落的內部 (非 startTick)
-      let isGhostController = false;
-      for (const sr of sectionRanges) {
-        if (curTick > sr.startTick && curTick < sr.endTick) {
-          // 清除段落中途的舊範本幽靈 CC11 (除非該通道在此段落無音符)
-          if (ev.type === 'controlChange' && (ev.controller === 11 || ev.controller === 1 || ev.controller === 64)) {
-            isGhostController = true;
-            break;
-          }
-        }
-      }
-
-      if (isGhostController) continue;
-
       annotated.push({
         ev: { ...ev },
         absTick: curTick,

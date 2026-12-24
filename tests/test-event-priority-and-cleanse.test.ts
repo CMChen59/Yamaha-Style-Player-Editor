@@ -6,9 +6,12 @@ import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { outputPath } from './helpers/files';
 
 describe('Sanitize All Sections Event Order & Ghost Controllers for 1122-08', () => {
-  it('cleans 1122-07 and verifies event order and ghost CC11 removal', () => {
+  it('reorders 1122-07 events without deleting any of them', () => {
     const f07 = new Uint8Array(fs.readFileSync('tests/1122-07-clean.sty'));
     const parsed = YamahaParser.parse(f07, 'STY');
+
+    const nonNoteCount = () => parsed.tracks[0].events.filter(e => e.type !== 'noteOn' && e.type !== 'noteOff').length;
+    const before = nonNoteCount();
 
     // Run the global sanitizer
     YamahaStyleModifier.sanitizeAllSectionsEventOrderAndControllers(parsed);
@@ -18,19 +21,18 @@ describe('Sanitize All Sections Event Order & Ghost Controllers for 1122-08', ()
     fs.writeFileSync(outputPath('1122-08-clean.sty'), outBytes);
 
     const reParsed = YamahaParser.parse(outBytes, 'STY');
+    expect(nonNoteCount()).toBe(before); // 控制器等非音符事件一個都不少 (重複音符仍會被去除)
     const sections = ['Main A', 'Main B', 'Main C', 'Main D', 'Intro A', 'Intro B', 'Ending A'];
 
     for (const secName of sections) {
       const sec = reParsed.sections.find(s => s.name === secName);
       if (!sec) continue;
 
-      const r = { startTick: sec.startTick, endTick: sec.startTick + (sec.measureCount || 1) * 1920 * 4 };
 
       // 1. Verify that at startTick, NO NoteOn precedes any CC or PC
       let t = 0;
       let seenNoteOnAtRel0 = false;
       let violatedChannelSetupAfterNoteOn = 0;
-      let ghostCC11Count = 0;
 
       reParsed.tracks[0].events.forEach(ev => {
         t += ev.delta;
@@ -45,16 +47,10 @@ describe('Sanitize All Sections Event Order & Ghost Controllers for 1122-08', ()
             }
           }
         }
-        if (t > sec.startTick && t < r.endTick) {
-          if (ev.type === 'controlChange' && ev.controller === 11) {
-            ghostCC11Count++;
-          }
-        }
       });
 
-      console.log(`[${secName}] Violated Order Count: ${violatedChannelSetupAfterNoteOn}, Ghost CC11: ${ghostCC11Count}`);
+      console.log(`[${secName}] Violated Order Count: ${violatedChannelSetupAfterNoteOn}`);
       expect(violatedChannelSetupAfterNoteOn).toBe(0);
-      expect(ghostCC11Count).toBe(0);
     }
   });
 });

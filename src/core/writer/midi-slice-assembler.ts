@@ -425,6 +425,17 @@ export class MidiSliceAssembler {
       const targetCh = assign.targetChannel;
       const notes = extractedNotesByTargetCh.get(targetCh) || [];
 
+      // 段落結尾時顫音 / 踏板若仍開著，補送歸零，避免循環播放或換段時殘留
+      const ccs = extractedCCsByTargetCh.get(targetCh);
+      if (ccs) {
+        for (const controller of [1, 64]) {
+          const last = ccs.filter(c => c.controller === controller).sort((x, y) => x.relTick - y.relTick).pop();
+          if (last && last.value > 0) {
+            ccs.push({ relTick: maxSectionTicksTarget - 1, controller, value: 0, sourceChannel: last.sourceChannel });
+          }
+        }
+      }
+
       // 寫入音符、真實彎音與控制器至段落指定通道 (同時清除舊範本殘留的幽靈控制器與彎音)
       YamahaStyleModifier.replaceSectionChannelNotes(
         styleParsed,
@@ -434,7 +445,7 @@ export class MidiSliceAssembler {
         targetCh,
         {
           pitchBends: extractedPitchBendsByTargetCh.get(targetCh),
-          ccs: extractedCCsByTargetCh.get(targetCh),
+          ccs,
         }
       );
 
@@ -539,7 +550,7 @@ export class MidiSliceAssembler {
       CasmModifier.injectOrUpdateSectionCasmRule(styleParsed, targetSection, r.channel, r);
     }
 
-    // 8. 全域段落深層淨化與標準時序重整 (確保各段落無舊範本幽靈 CC11，且 CC0/32/PC/CC7 永遠在 NoteOn 之前發送)
+    // 8. 全域標準時序重整 (確保 CC0/32/PC/CC7 永遠在 NoteOn 之前發送)
     YamahaStyleModifier.sanitizeAllSectionsEventOrderAndControllers(styleParsed);
 
     let modeDesc = '';

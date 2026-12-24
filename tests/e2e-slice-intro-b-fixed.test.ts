@@ -37,6 +37,7 @@ describe('End-to-End slice Intro B verification', () => {
     let pitchBendCount = 0;
     let cc1Count = 0;
     let curTick = 0;
+    const lastValue = new Map<string, number>();
 
     styleParsed.tracks[0].events.forEach(ev => {
       curTick += ev.delta;
@@ -50,7 +51,10 @@ describe('End-to-End slice Intro B verification', () => {
         } else if (ev.type === 'pitchBend') {
           pitchBendCount++;
         } else if (ev.type === 'controlChange' && ev.controller === 1) {
-          cc1Count++;
+          if (curTick < introB.endTick - 1) cc1Count++;
+        }
+        if (ev.type === 'controlChange' && (ev.controller === 1 || ev.controller === 64)) {
+          lastValue.set(`${ev.channel}-${ev.controller}`, ev.value!);
         }
       }
     });
@@ -64,6 +68,8 @@ describe('End-to-End slice Intro B verification', () => {
     expect(ghostCC11Count).toBe(0);
     expect(initialCC11Count).toBe(7);
     expect(pitchBendCount).toBe(0); // 原始 MIDI 無彎音，舊範本幽靈彎音全數被乾淨清除！
+    // 段落結束時顫音與踏板一律歸零
+    expect([...lastValue.values()].filter(v => v !== 0)).toEqual([]);
     expect(cc1Count).toBe(152); // 原始 MIDI 之 152 個吉他搖桿顫音 (Modulation) 100% 完整繼承！
   });
 });

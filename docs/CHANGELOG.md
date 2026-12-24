@@ -8,6 +8,7 @@
 | :--- | :--- |
 | `backup-20261224-before-optimize` | 優化開始前（PAD 轉調使用正常） |
 | `stage1-20261224-tests` | 第一階段完成（只改測試與文件） |
+| `fix-20261224-slice-vibrato` | 修正切片遺失顫音 / 表情 / 踏板（**待實機驗收**） |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -16,6 +17,26 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　修正：MIDI 切片遺失顫音、表情與踏板
+
+**改了什麼**
+- `src/core/writer/style-modifier.ts`：切片最後一步 `sanitizeAllSectionsEventOrderAndControllers` 改為只排序事件，不再刪除 CC1 / CC11 / CC64。
+- `src/core/writer/midi-slice-assembler.ts`：段落結尾時顫音或踏板若仍開著，補送歸零。
+
+**驗證**
+- 測試 643 通過 / 0 失敗 / 4 略過；型別檢查與建置通過。
+- 三首 MIDI 的切片輸出與修改前比對：只多出 CC1 / CC11 / CC64，沒有任何事件消失，CASM 相同。
+- PAD 相關程式未改動。
+- **尚未在 PSR-SX920 實機聽過。** 驗收檔：`MIDI/顫音修正驗收/`（修正前、修正後各一，未納入版控）。
+
+**行為改變**
+- 來源 MIDI 的表情與踏板現在會保留，部分段落的音量起伏與延音會和以前不同。
+- 載入既有 STY 再切片時，沒被切到的段落不再被順手清除控制器（包含舊範本殘留的淡出曲線）。用舊版切出的檔案若需清乾淨，請從 MIDI 重新切片。
+
+**退回**：`git revert fix-20261224-slice-vibrato`
 
 ---
 
@@ -35,7 +56,7 @@ git switch -c restore-test backup-20261224-before-optimize
 
 **本機略過的 4 個測試**：需要 `Balloon.S910.pad`、`D:\Keyboard\節奏檔\月亮代表我的心\` 的 PAD，或 `D:\Downloads\Yamaha\` 的伴奏檔。
 
-**尚未修正的已知問題（1 個失敗測試，刻意保留）**
+**當時的已知問題（已於上方修正）**
 - `tests/e2e-slice-intro-b-fixed.test.ts`：MIDI 切片後，來源的 CC1 顫音全部遺失（應有 152 個，實得 0）。
 - 原因：`YamahaStyleModifier.sanitizeAllSectionsEventOrderAndControllers`（`src/core/writer/style-modifier.ts`）會刪除所有段落中途的 CC1 / CC11 / CC64，連剛從來源 MIDI 複製進去的也一起刪掉。停用該步驟後測試即通過。
 - 影響：CC64 延音踏板與 CC11 表情同樣會被刪；其他段落手動畫的控制曲線在下次切片時也可能被清掉（依程式判讀，未另行實測）。
