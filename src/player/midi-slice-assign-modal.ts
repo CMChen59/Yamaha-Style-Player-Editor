@@ -14,6 +14,7 @@ import type { MidiSongAnalysis } from '../core/parser/midi-song-analyzer';
 import type { YamahaFileParsed } from '../core/models/types';
 import { ALL_STANDARD_SECTIONS } from '../core/models/style-types';
 import { MidiSliceAssembler, type SliceChordMode, type BarChordInfo } from '../core/writer/midi-slice-assembler';
+import { escapeHtml } from './escape-html';
 
 export interface MidiSliceAssignConfig {
   startBar: number;
@@ -524,7 +525,7 @@ export class MidiSliceAssignModal {
         ...availableChannels.map((ch) => {
           const isSelected = currentSrcCh === ch.channel;
           const trkLabel = ch.trackNames[0] ? ` · ${ch.trackNames[0]}` : '';
-          return `<option value="${ch.channel}" ${isSelected ? 'selected' : ''}>${ch.voiceName} (${ch.displayChannel}軌${trkLabel}) [${ch.noteCount}音符]</option>`;
+          return `<option value="${ch.channel}" ${isSelected ? 'selected' : ''}>${escapeHtml(ch.voiceName)} (${ch.displayChannel}軌${escapeHtml(trkLabel)}) [${ch.noteCount}音符]</option>`;
         })
       ].join('');
 
@@ -545,11 +546,11 @@ export class MidiSliceAssignModal {
           </div>
 
           <div class="part-source-box">
-            <div class="part-source-voice" title="${voiceDisplay}">
-              <span>${voiceDisplay}</span>
+            <div class="part-source-voice" title="${escapeHtml(voiceDisplay)}">
+              <span>${escapeHtml(voiceDisplay)}</span>
             </div>
             <div class="part-source-meta">
-              <span>來源軌道: <strong style="color: #cbd5e1;">${trackDisplay}</strong></span>
+              <span>來源軌道: <strong style="color: #cbd5e1;">${escapeHtml(trackDisplay)}</strong></span>
               <span style="color: #64748b;">${matchedAssignment ? `(原曲 CH ${matchedAssignment.displaySourceChannel} · ${matchedAssignment.noteCount}音符)` : ''}</span>
             </div>
           </div>
@@ -645,17 +646,17 @@ export class MidiSliceAssignModal {
           const curCh = plan.partToSourceChannelMap.get(pDef.part);
           const curAssign = curCh !== undefined ? plan.assignments.find(x => x.sourceChannel === curCh) : null;
           const occText = curAssign ? `目前: ${curAssign.voiceName}` : '空位';
-          return `<option value="${pDef.part}">替換【${pDef.nameZh}】(${occText})</option>`;
+          return `<option value="${pDef.part}">替換【${pDef.nameZh}】(${escapeHtml(occText)})</option>`;
         })
       ].join('');
 
       return `
         <div class="melody-item-row" style="border-color: rgba(245, 158, 11, 0.35);">
           <div style="display: flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-            <span style="font-weight: 700; color: #fcd34d;">🎹 ${a.voiceName}</span>
-            <span style="color: #94a3b8;">· 軌道: ${a.trackNames.join(' / ') || '原曲音軌'}</span>
+            <span style="font-weight: 700; color: #fcd34d;">🎹 ${escapeHtml(a.voiceName)}</span>
+            <span style="color: #94a3b8;">· 軌道: ${escapeHtml(a.trackNames.join(' / ') || '原曲音軌')}</span>
             <span style="color: #7dd3fc; font-weight: 600;">(原曲 CH ${a.displaySourceChannel} · 此段 ${a.noteCount} 音符)</span>
-            ${savedPadMsg ? `<span style="font-size: 0.7rem; color: #6ee7b7; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.45); padding: 1px 6px; border-radius: 4px;">✅ ${savedPadMsg}</span>` : ''}
+            ${savedPadMsg ? `<span style="font-size: 0.7rem; color: #6ee7b7; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.45); padding: 1px 6px; border-radius: 4px;">✅ ${escapeHtml(savedPadMsg)}</span>` : ''}
           </div>
           <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
             <select class="sel-unassigned-swap-part" data-channel="${a.sourceChannel}"
@@ -740,7 +741,7 @@ export class MidiSliceAssignModal {
 
     const autoSoloBannerHtml = autoIncludedSolos.length > 0
       ? `<div style="font-size: 0.73rem; color: #6ee7b7; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 5px; padding: 4px 8px; margin-bottom: 4px;">
-           ✨ <strong>前奏/尾奏智慧納入</strong>：已自動將 ${autoIncludedSolos.map(a => `【${a.voiceName} (CH ${a.displaySourceChannel} ➔ ${a.targetPart})】`).join('、')} 納入伴奏齊奏！
+           ✨ <strong>前奏/尾奏智慧納入</strong>：已自動將 ${autoIncludedSolos.map(a => `【${escapeHtml(a.voiceName)} (CH ${a.displaySourceChannel} ➔ ${a.targetPart})】`).join('、')} 納入伴奏齊奏！
          </div>`
       : '';
 
@@ -750,14 +751,14 @@ export class MidiSliceAssignModal {
           return `
             <div class="melody-item-row">
               <div style="display: flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                <span style="font-weight: 700; color: #fca5a5;">${a.voiceName}</span>
-                <span style="color: #94a3b8;">· 軌道: ${a.trackNames.join(' / ') || '無'}</span>
+                <span style="font-weight: 700; color: #fca5a5;">${escapeHtml(a.voiceName)}</span>
+                <span style="color: #94a3b8;">· 軌道: ${escapeHtml(a.trackNames.join(' / ') || '無')}</span>
                 <span style="color: #64748b;">(原曲 CH ${a.displaySourceChannel} · 此段 ${a.noteCount} 音符)</span>
-                ${savedPadMsg ? `<span style="font-size: 0.7rem; color: #6ee7b7; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.45); padding: 1px 6px; border-radius: 4px;">✅ ${savedPadMsg}</span>` : ''}
+                ${savedPadMsg ? `<span style="font-size: 0.7rem; color: #6ee7b7; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(16, 185, 129, 0.45); padding: 1px 6px; border-radius: 4px;">✅ ${escapeHtml(savedPadMsg)}</span>` : ''}
               </div>
               <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                 <span style="font-size: 0.7rem; color: #f87171; background: rgba(239, 68, 68, 0.15); padding: 1px 6px; border-radius: 4px;">
-                  ${a.melodyInfo.reasons[0] || '偵測為主旋律'} (${a.melodyInfo.confidence}%)
+                  ${escapeHtml(a.melodyInfo.reasons[0] || '偵測為主旋律')} (${a.melodyInfo.confidence}%)
                 </span>
                 ${a.noteCount > 0 ? `
                 <select class="sel-slice-save-pad" data-channel="${a.sourceChannel}"

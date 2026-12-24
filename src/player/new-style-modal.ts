@@ -4,6 +4,7 @@
  */
 
 import type { StyleSectionConfig } from '../core/models/style-types';
+import { escapeHtml } from './escape-html';
 
 export interface NewStyleModalConfig {
   styleName: string;
@@ -305,7 +306,7 @@ export class NewStyleModal {
     const hasPilot = this.chkPilotBeat.checked;
 
     this.summaryTextEl.innerHTML = `
-      即將建立【<strong>${name}.sty</strong>】｜ ${timeSig} 拍 ｜ ${bpm} BPM ｜ <strong>${sections.length}</strong> 個段落 ｜ ${instName} ｜ ${hasPilot ? '含基礎鼓點' : '全空白'}
+      即將建立【<strong>${escapeHtml(name)}.sty</strong>】｜ ${timeSig} 拍 ｜ ${bpm} BPM ｜ <strong>${sections.length}</strong> 個段落 ｜ ${escapeHtml(instName)} ｜ ${hasPilot ? '含基礎鼓點' : '全空白'}
     `;
   }
 

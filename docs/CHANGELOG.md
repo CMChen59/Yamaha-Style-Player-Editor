@@ -10,6 +10,7 @@
 | `stage1-20261224-tests` | 第一階段完成（只改測試與文件） |
 | `fix-20261224-slice-vibrato` | 修正切片遺失顫音 / 表情 / 踏板（**待實機驗收**） |
 | `stage2-20261224-edit-safety` | 第二階段完成（清空 Pad 確認與復原、離開頁面提醒） |
+| `stage3-20261224-escape-names` | 第三階段完成（檔案內的名稱顯示前先跳脫） |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -18,6 +19,22 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　第三階段：檔案內的名稱顯示前先跳脫
+
+**改了什麼**
+- `src/player/escape-html.ts`（新增）：把 `& < > " '` 轉成顯示用字元。
+- `src/player/` 下各畫面與彈窗：Pad 名稱、音軌名稱、音色名稱、段落名稱、檔案名稱等放進 HTML 之前先跳脫。
+- 只改畫面顯示；解析結果與匯出檔案內容沒有改動。
+
+**驗證**
+- 型別檢查與建置通過；測試 648 通過、4 略過（含新增 `tests/escape-html.test.ts`）。
+- 瀏覽器用名稱含 `"><img …>` 的 PAD / MIDI / STY 檢查：Pad 卡片、音軌清單、存入 Pad 彈窗、自動偵測段落、切片視窗、新增段落視窗都只顯示文字，沒有產生標籤。
+- 段落複製與跨檔移植視窗沒有用瀏覽器實際點過（已套用同一個跳脫函式）。
+
+**退回**：`git revert stage3-20261224-escape-names`
 
 ---
 

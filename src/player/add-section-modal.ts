@@ -8,6 +8,7 @@
 import type { YamahaFileParsed } from '../core/models/types';
 import { StyleRemixer } from '../core/writer/style-remixer';
 import { ALL_STANDARD_SECTIONS } from '../core/models/style-types';
+import { escapeHtml } from './escape-html';
 
 export interface AddSectionConfig {
   sectionName: string;
@@ -269,7 +270,7 @@ export class AddSectionModal {
       : `<span style="color: #94a3b8;">完全空白樂譜</span>`;
 
     this.summaryTextEl.innerHTML = `
-      即將在風格中【全新建立】伴奏段落「<strong>${secName}</strong>」，長度為 <strong>${bars} 小節</strong>。<br>
+      即將在風格中【全新建立】伴奏段落「<strong>${escapeHtml(secName)}</strong>」，長度為 <strong>${bars} 小節</strong>。<br>
       <span style="font-size: 0.8rem; color: #94a3b8;">狀態：${pilotBadge} ｜ 自動注入 Yamaha SFF2 CASM 伴奏轉調規則 (CH 9~16 直通)。</span>
     `;
   }

@@ -8,6 +8,7 @@ import type { YamahaFileParsed } from '../core/models/types';
 import { StyleRemixer } from '../core/writer/style-remixer';
 import type { CloneSectionOptions } from '../core/writer/style-modifier';
 import { ALL_STANDARD_SECTIONS } from '../core/models/style-types';
+import { escapeHtml } from './escape-html';
 
 interface PartChannelMeta {
   channel: number;
@@ -457,11 +458,11 @@ export class SectionCloneModal {
 
     if (isNewSection) {
       this.summaryTextEl.innerHTML = `
-        將在風格中【全新建立】段落「<strong>${targetSec}</strong>」，並從「<strong>${srcSec}</strong>」複製 <strong>${selectedChs.length}</strong> 個聲部（自動配置 SFF2 CASM 規則）。
+        將在風格中【全新建立】段落「<strong>${escapeHtml(targetSec)}</strong>」，並從「<strong>${escapeHtml(srcSec)}</strong>」複製 <strong>${selectedChs.length}</strong> 個聲部（自動配置 SFF2 CASM 規則）。
       `;
     } else {
       this.summaryTextEl.innerHTML = `
-        即將將【<strong>${srcSec}</strong>】的 <strong>${selectedChs.length}</strong> 個聲部複製到【<strong>${targetSec}</strong>】
+        即將將【<strong>${escapeHtml(srcSec)}</strong>】的 <strong>${selectedChs.length}</strong> 個聲部複製到【<strong>${escapeHtml(targetSec)}</strong>】
       `;
     }
   }

@@ -9,6 +9,7 @@ import { YamahaParser } from '../core/parser/yamaha-parser';
 import { StyleRemixer } from '../core/writer/style-remixer';
 import type { CrossStyleImportOptions } from '../core/writer/style-modifier';
 import { ALL_STANDARD_SECTIONS, DEFAULT_STYLE_PARTS, type StylePartId } from '../core/models/style-types';
+import { escapeHtml } from './escape-html';
 
 interface PartChannelMeta {
   channel: number;
@@ -297,7 +298,7 @@ export class SectionImportModal {
       );
       this.fileSummaryBadge.style.display = 'block';
       this.fileSummaryBadge.innerHTML = `
-        ✅ <strong>${file.name}</strong> 載入成功 ｜ 格式: ${isSff2 ? 'SFF2' : 'SFF1'} ｜ 時間解析度: <strong>${ppq} PPQ</strong> ｜ 包含 <strong>${musical.length}</strong> 個段落
+        ✅ <strong>${escapeHtml(file.name)}</strong> 載入成功 ｜ 格式: ${isSff2 ? 'SFF2' : 'SFF1'} ｜ 時間解析度: <strong>${ppq} PPQ</strong> ｜ 包含 <strong>${musical.length}</strong> 個段落
       `;
 
       // 解鎖段落路由與聲部區域
@@ -520,11 +521,11 @@ export class SectionImportModal {
 
     const isTargetNew = !this.targetParsed.sections.some((s) => s.name.toLowerCase() === targetSec.toLowerCase());
     const actionText = isTargetNew
-      ? `將為目前風格【全新擴充段落】「<strong>${targetSec}</strong>」`
-      : `即將移植並覆蓋目前風格的「<strong>${targetSec}</strong>」`;
+      ? `將為目前風格【全新擴充段落】「<strong>${escapeHtml(targetSec)}</strong>」`
+      : `即將移植並覆蓋目前風格的「<strong>${escapeHtml(targetSec)}</strong>」`;
 
     this.summaryTextEl.innerHTML = `
-      即將從【<strong>${this.externalFileName}</strong>】的【<strong>${srcSec}</strong>】移植 <strong>${selectedChs.length}</strong> 個聲部至【<strong>${targetSec}</strong>】。<br>
+      即將從【<strong>${escapeHtml(this.externalFileName)}</strong>】的【<strong>${escapeHtml(srcSec)}</strong>】移植 <strong>${selectedChs.length}</strong> 個聲部至【<strong>${escapeHtml(targetSec)}</strong>】。<br>
       <span style="font-size: 0.8rem; color: #94a3b8;">${actionText}${ppqText} ｜ 自動歸一化至 SFF2 Arranger 通道 (CH 9~16)。</span>
     `;
 

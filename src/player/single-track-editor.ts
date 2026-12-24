@@ -25,6 +25,7 @@ import { YAMAHA_DRUM_VOICES } from '../creator/drum-step-grid';
 import { StepRecorder, type StepResolution, type StepRecordEntry } from '../core/writer/step-recorder';
 import { midiManager } from '../core/audio/midi-manager';
 import { getSweetSpotProfile, type InstrumentSweetSpot } from '../core/data/instrument-sweet-spot';
+import { escapeHtml } from './escape-html';
 
 export interface HistoryRecord {
   channel: number;
@@ -758,9 +759,9 @@ export class SingleTrackEditor {
     toolbar.className = 'editor-toolbar';
     toolbar.innerHTML = `
       <div class="editor-toolbar-left">
-        <span class="editor-track-badge" style="background: ${this.partAccentColor};">CH ${this.channel + 1} - ${this.partLabel}</span>
+        <span class="editor-track-badge" style="background: ${this.partAccentColor};">CH ${this.channel + 1} - ${escapeHtml(this.partLabel)}</span>
         ${!this.isChannelActive ? '<span class="editor-status-pill pill-inactive" id="ed-pill-activate" title="此聲部尚未啟用，點擊挑選樂器音色並自動建立 CASM 伴奏規則">➕ 點此啟用聲部</span>' : ''}
-        <span class="editor-voice-tag clickable-voice-tag" title="${this.voiceInfo ? this.voiceInfo.voiceName + ' (點擊更換音色)' : '點擊更換音色'}">${this.voiceInfo?.voiceName || (this.isChannelActive ? '預設音色' : '未配置音色')} ✏️</span>
+        <span class="editor-voice-tag clickable-voice-tag" title="${escapeHtml(this.voiceInfo ? this.voiceInfo.voiceName + ' (點擊更換音色)' : '點擊更換音色')}">${escapeHtml(this.voiceInfo?.voiceName || (this.isChannelActive ? '預設音色' : '未配置音色'))} ✏️</span>
         <button id="ed-btn-solo-play" class="editor-solo-play-btn ${isSoloPlayingThisTrack ? 'playing' : ''}" title="${isSoloPlayingThisTrack ? '暫停獨奏試聽此軌' : '僅播此軌 (Solo) 伴奏 (點擊切換播放/暫停)'}">
           ${isSoloPlayingThisTrack ? '⏸ 暫停獨奏 (Pause)' : '🎧 僅播此軌 (Solo)'}
         </button>

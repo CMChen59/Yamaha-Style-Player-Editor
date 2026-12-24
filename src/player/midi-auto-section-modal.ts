@@ -11,6 +11,7 @@ import {
   type SongStructureDetectionResult,
   type DetectedSection,
 } from '../core/parser/midi-structure-detector';
+import { escapeHtml } from './escape-html';
 
 export class MidiAutoSectionModal {
   private backdropEl: HTMLElement | null = null;
@@ -213,7 +214,7 @@ export class MidiAutoSectionModal {
           </div>
 
           <div style="font-size: 0.75rem; color: #94a3b8; line-height: 1.4; background: rgba(15, 23, 42, 0.4); border-radius: 4px; padding: 6px 10px;">
-            ${sec.reasonZh}
+            ${escapeHtml(sec.reasonZh)}
           </div>
         </div>
       `;

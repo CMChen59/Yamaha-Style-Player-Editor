@@ -31,6 +31,7 @@ import {
   type SongPartMappingPlan,
   type YamahaPartType
 } from '../core/writer/midi-part-assign-matrix';
+import { escapeHtml } from './escape-html';
 
 // Yamaha 標準 8 伴奏聲部定義
 interface PartDef {
@@ -1289,7 +1290,7 @@ export class PlayerApp {
       <div class="midi-kpi-card">
         <div class="midi-kpi-label">🎷 使用樂器種類總覽</div>
         <div class="midi-kpi-value" style="color: #fb7185;">${voiceSummaryMain}</div>
-        <div class="midi-kpi-sub" title="${uniqueVoiceNames.join('、')}">類別：${catListStr} (${voiceSummarySub || '無'})</div>
+        <div class="midi-kpi-sub" title="${escapeHtml(uniqueVoiceNames.join('、'))}">類別：${catListStr} (${voiceSummarySub || '無'})</div>
       </div>
     `;
 
@@ -1361,7 +1362,7 @@ export class PlayerApp {
         <div class="midi-ch-header">
           <div style="display: flex; align-items: center; gap: 8px; overflow: hidden; min-width: 0; flex: 1;">
             <span class="midi-ch-badge" style="border-color: ${partDef.color}; color: ${partDef.color};">CH ${chInfo.displayChannel}</span>
-            <span style="font-size: 0.85rem; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;" title="${trkNameBadge}">${trkNameBadge}</span>
+            <span style="font-size: 0.85rem; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;" title="${escapeHtml(trkNameBadge)}">${escapeHtml(trkNameBadge)}</span>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
             <span style="font-size: 0.72rem; padding: 2px 7px; border-radius: 4px; background: rgba(56, 189, 248, 0.15); color: #7dd3fc; font-weight: 600; white-space: nowrap;">${chInfo.noteCount.toLocaleString()} 音符 (${chInfo.notePercentage}%)</span>
@@ -1370,7 +1371,7 @@ export class PlayerApp {
         </div>
 
         <button type="button" id="part-voice-${chInfo.channel}" class="midi-ch-voice-btn" title="點擊開啟 Yamaha 2,395 原廠音色庫更換此通道樂器">
-          <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">${catIcon} ${voiceDisplay}</span>
+          <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">${catIcon} ${escapeHtml(voiceDisplay)}</span>
           <span style="font-size: 0.72rem; color: #38bdf8; flex-shrink: 0; white-space: nowrap;">[${codeDisplay}] ✏️</span>
         </button>
 
@@ -1387,7 +1388,7 @@ export class PlayerApp {
             <span>🏷️ 類別: <strong style="color: #cbd5e1;">${chInfo.category}</strong></span>
             ${chInfo.programChangesCount > 1 ? `
               <span style="color: #f59e0b; font-size: 0.72rem; background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); padding: 1px 6px; border-radius: 4px; white-space: nowrap; cursor: help;"
-                title="${chInfo.programChangeTimeline && chInfo.programChangeTimeline.length > 1 ? chInfo.programChangeTimeline.map(p => `第 ${p.bar} 小節: ${p.voiceName}`).join(' ➔ ') : `更換過 ${chInfo.programChangesCount} 次音色`}">
+                title="${escapeHtml(chInfo.programChangeTimeline && chInfo.programChangeTimeline.length > 1 ? chInfo.programChangeTimeline.map(p => `第 ${p.bar} 小節: ${p.voiceName}`).join(' ➔ ') : `更換過 ${chInfo.programChangesCount} 次音色`)}">
                 ⚡ 曲中換樂器 (${chInfo.programChangesCount})
               </span>
             ` : ''}
@@ -1606,7 +1607,7 @@ export class PlayerApp {
       const t = padDiag?.tracks[padNum - 1];
       const hasNotes = t && t.noteCount > 0;
       const statusText = hasNotes
-        ? `覆寫: ${t!.name} (${t!.noteCount}音 · ${t!.barLength}節)`
+        ? `覆寫: ${escapeHtml(t!.name)} (${t!.noteCount}音 · ${t!.barLength}節)`
         : '空軌 (直接存入)';
       const badgeColor = padColors[padNum - 1];
       return `
@@ -1627,7 +1628,7 @@ export class PlayerApp {
         <button type="button" id="btn-close-pad-popover" style="background: none; border: none; color: #94a3b8; cursor: pointer; font-size: 0.9rem; padding: 0 4px;">✕</button>
       </div>
       <div style="font-size: 0.72rem; color: #cbd5e1; display: flex; align-items: center; justify-content: space-between; gap: 6px;">
-        <span>🎹 音色: <strong style="color: #7dd3fc;">${effVoice.voiceName}</strong></span>
+        <span>🎹 音色: <strong style="color: #7dd3fc;">${escapeHtml(effVoice.voiceName)}</strong></span>
         <span style="color: #94a3b8;">[${effVoice.panelCode}]</span>
       </div>
       <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; background: rgba(9, 13, 22, 0.65); padding: 5px 8px; border-radius: 6px;">
@@ -1769,11 +1770,11 @@ export class PlayerApp {
       if (bodyEl) {
         bodyEl.innerHTML = `
           <div style="background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.45); border-radius: 7px; padding: 8px 10px; color: #d1fae5; font-size: 0.75rem; line-height: 1.45;">
-            ✅ <strong>成功存入 Pad ${padNum} [${res.padName}]</strong><br/>
+            ✅ <strong>成功存入 Pad ${padNum} [${escapeHtml(res.padName)}]</strong><br/>
             • 擷取區間：第 ${startBar} ~ ${endBar} 小節 (${res.barLength} 小節)<br/>
-            • 擷取內容：<strong>${res.extractedNoteCount}</strong> 顆音符 · 音色 <strong>${res.voiceInfo.voiceName}</strong><br/>
+            • 擷取內容：<strong>${res.extractedNoteCount}</strong> 顆音符 · 音色 <strong>${escapeHtml(res.voiceInfo.voiceName)}</strong><br/>
             • 智慧型態：${res.musicalTypeLabelZh} (${res.chordMatch ? 'CM=ON' : 'CM=OFF'})<br/>
-            • 適配處理：<span style="color: #fde68a;">${res.adaptationSummaryZh || '原音高直通'}</span>
+            • 適配處理：<span style="color: #fde68a;">${escapeHtml(res.adaptationSummaryZh || '原音高直通')}</span>
           </div>
           <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
             <button type="button" id="btn-pop-stay-midi"
@@ -1832,7 +1833,7 @@ export class PlayerApp {
         ...availableChannels.map((ch) => {
           const isSelected = currentSrcCh === ch.channel;
           const trkLabel = ch.trackNames[0] ? ` · ${ch.trackNames[0]}` : '';
-          return `<option value="${ch.channel}" ${isSelected ? 'selected' : ''}>${ch.voiceName} (${ch.displayChannel}軌${trkLabel}) [${ch.noteCount}音符]</option>`;
+          return `<option value="${ch.channel}" ${isSelected ? 'selected' : ''}>${escapeHtml(ch.voiceName)} (${ch.displayChannel}軌${escapeHtml(trkLabel)}) [${ch.noteCount}音符]</option>`;
         })
       ].join('');
 
@@ -1844,11 +1845,11 @@ export class PlayerApp {
           </div>
 
           <div class="part-source-box">
-            <div class="part-source-voice" title="${voiceDisplay}">
-              <span>${voiceDisplay}</span>
+            <div class="part-source-voice" title="${escapeHtml(voiceDisplay)}">
+              <span>${escapeHtml(voiceDisplay)}</span>
             </div>
             <div class="part-source-meta">
-              <span>來源軌道: <strong style="color: #cbd5e1;">${trackDisplay}</strong></span>
+              <span>來源軌道: <strong style="color: #cbd5e1;">${escapeHtml(trackDisplay)}</strong></span>
               <span style="color: #64748b;">${matchedAssignment ? `(原曲 CH ${matchedAssignment.displaySourceChannel} · ${matchedAssignment.noteCount}音符)` : ''}</span>
             </div>
           </div>
@@ -1867,13 +1868,13 @@ export class PlayerApp {
           return `
             <div class="melody-item-row">
               <div style="display: flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                <span style="font-weight: 700; color: #fca5a5;">${a.voiceName}</span>
-                <span style="color: #94a3b8;">· 軌道: ${a.trackNames.join(' / ') || '無'}</span>
+                <span style="font-weight: 700; color: #fca5a5;">${escapeHtml(a.voiceName)}</span>
+                <span style="color: #94a3b8;">· 軌道: ${escapeHtml(a.trackNames.join(' / ') || '無')}</span>
                 <span style="color: #64748b;">(原曲 CH ${a.displaySourceChannel} · ${a.noteCount} 音符)</span>
               </div>
               <div style="display: flex; align-items: center; gap: 10px; flex-shrink: 0;">
                 <span style="font-size: 0.7rem; color: #f87171; background: rgba(239, 68, 68, 0.15); padding: 1px 6px; border-radius: 4px;">
-                  ${a.melodyInfo.reasons[0] || '偵測為主旋律'} (${a.melodyInfo.confidence}%)
+                  ${escapeHtml(a.melodyInfo.reasons[0] || '偵測為主旋律')} (${a.melodyInfo.confidence}%)
                 </span>
                 <label style="display: flex; align-items: center; gap: 4px; font-size: 0.72rem; cursor: pointer; color: #38bdf8;">
                   <input type="checkbox" class="chk-include-melody" data-channel="${a.sourceChannel}" title="打勾取消排除，強制納入伴奏聲部供指派">
@@ -2069,7 +2070,7 @@ export class PlayerApp {
             <span style="font-size: 0.74rem; color: #38bdf8;">(Yamaha CH ${p.targetChannel + 1})</span>
           </div>
           <div style="display: flex; align-items: center; gap: 10px;">
-            <span style="color: ${isSilent ? '#94a3b8' : '#cbd5e1'}; font-size: 0.75rem;">${p.voiceName}</span>
+            <span style="color: ${isSilent ? '#94a3b8' : '#cbd5e1'}; font-size: 0.75rem;">${escapeHtml(p.voiceName)}</span>
             ${badgeHtml}
           </div>
         </div>
@@ -2083,7 +2084,7 @@ export class PlayerApp {
             <span class="as-header-icon">🎉</span>
             <div>
               <div class="as-header-title">小節切片裝配成功！</div>
-              <div class="as-header-sub">已成功將小節音符寫入 Yamaha 伴奏段落【${result.targetSection}】</div>
+              <div class="as-header-sub">已成功將小節音符寫入 Yamaha 伴奏段落【${escapeHtml(result.targetSection)}】</div>
             </div>
           </div>
           <button type="button" class="as-btn-close" id="btn-close-slice-result">✕</button>
@@ -2094,7 +2095,7 @@ export class PlayerApp {
           <div style="background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
             <div>
               <div style="font-size: 0.75rem; color: #94a3b8;">🎯 目標伴奏段落</div>
-              <div style="font-size: 1.1rem; font-weight: 700; color: #10b981;">${result.targetSection} (共 ${result.totalBars} 小節)</div>
+              <div style="font-size: 1.1rem; font-weight: 700; color: #10b981;">${escapeHtml(result.targetSection)} (共 ${result.totalBars} 小節)</div>
             </div>
             <div>
               <div style="font-size: 0.75rem; color: #94a3b8;">✂️ 來源小節區間</div>
@@ -2465,7 +2466,7 @@ export class PlayerApp {
       if (isBreak) badgeClass = 'badge-break';
 
       btn.innerHTML = `
-        <span class="sec-badge ${badgeClass}">${displayName}</span>
+        <span class="sec-badge ${badgeClass}">${escapeHtml(displayName)}</span>
         <span class="sec-bars">${sec.measureCount ?? 1} 小節</span>
       `;
 
@@ -2625,7 +2626,7 @@ export class PlayerApp {
         ? ` · 🔄 曲中換音色 (${padTrack.distinctVoiceCount}種)`
         : '';
 
-      this.focusedTrackTitle.innerHTML = `PAD ${padNum} - ${padName} <span class="banner-status-badge active" style="background: rgba(245, 158, 11, 0.2); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d;">Multi Pad 音軌 · ${barLen} 小節</span>`;
+      this.focusedTrackTitle.innerHTML = `PAD ${padNum} - ${escapeHtml(padName)} <span class="banner-status-badge active" style="background: rgba(245, 158, 11, 0.2); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d;">Multi Pad 音軌 · ${barLen} 小節</span>`;
       this.focusedTrackVoice.textContent = displayCode
         ? `🎹 ${displayVoiceName} [${displayCode}]${midTrackSuffix}`
         : `🎹 ${displayVoiceName}${midTrackSuffix}`;
@@ -2634,7 +2635,7 @@ export class PlayerApp {
         : '點擊開啟 Yamaha 原廠音色庫更換音色';
       this.focusedTrackMeta.textContent = `音符數: ${padTrack?.noteCount ?? noteCount} 個 ｜ 小節長度: ${barLen} 小節 ｜ MIDI 通道: CH ${part.channel + 1} ｜ 模式: ${cmText} · ${rpText} ｜ 類型: ${padTrack?.musicalTypeLabelZh || '一般'}`;
     } else if (!isActive) {
-      this.focusedTrackTitle.innerHTML = `CH ${part.channel + 1} - ${part.label} <span class="banner-status-badge inactive">⚪ 未啟用 (空白聲部)</span>`;
+      this.focusedTrackTitle.innerHTML = `CH ${part.channel + 1} - ${escapeHtml(part.label)} <span class="banner-status-badge inactive">⚪ 未啟用 (空白聲部)</span>`;
       this.focusedTrackVoice.innerHTML = `<button id="btn-banner-activate" class="banner-activate-btn" title="為此聲部挑選樂器音色並自動建立 CASM 伴奏轉調規則">➕ 立即啟用此聲部 (挑選樂器)</button>`;
       this.focusedTrackMeta.textContent = `本段音符數: 0 個 ｜ 狀態: 尚未配置 Yamaha 音色與 CASM 轉調規則 ｜ 點擊「立即啟用」或開始錄音即可自動建立`;
 
@@ -2651,7 +2652,7 @@ export class PlayerApp {
         : '';
       const isSong = styPlaybackEngine.getIsSongMode();
       const modeTag = isSong ? 'MIDI 原曲通道' : '已啟用';
-      this.focusedTrackTitle.innerHTML = `CH ${part.channel + 1} - ${part.label} <span class="banner-status-badge active">✅ ${modeTag}</span>`;
+      this.focusedTrackTitle.innerHTML = `CH ${part.channel + 1} - ${escapeHtml(part.label)} <span class="banner-status-badge active">✅ ${modeTag}</span>`;
       this.focusedTrackVoice.textContent = voiceInfo
         ? `${voiceInfo.voiceName} [${codeBadge}]`
         : part.defaultName;
@@ -3533,7 +3534,7 @@ export class PlayerApp {
           ${!isActive ? '<span class="inactive-pill">未啟用</span>' : ''}
           <div id="led-ch-${part.channel}" class="activity-led"></div>
         </div>
-        <div class="part-title">${part.label}</div>
+        <div class="part-title">${escapeHtml(part.label)}</div>
         ${voiceDisplayHtml}
         <div class="part-controls">
           <button id="btn-mute-${part.channel}" class="mixer-btn btn-mute">Mute</button>
@@ -4545,7 +4546,7 @@ export class PlayerApp {
                 ${statusBadge}
               </div>
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px;">
-                <span style="font-size: 0.88rem; font-weight: 700; color: ${vc.isHeaderOnly ? '#cbd5e1' : '#f8fafc'};">${catIcon} ${vc.voiceName}</span>
+                <span style="font-size: 0.88rem; font-weight: 700; color: ${vc.isHeaderOnly ? '#cbd5e1' : '#f8fafc'};">${catIcon} ${escapeHtml(vc.voiceName)}</span>
                 <span style="font-size: 0.75rem; color: #38bdf8; font-family: monospace;">[${vc.panelCode}]</span>
                 <span style="font-size: 0.72rem; color: #94a3b8;">(${vc.category})</span>
               </div>
@@ -4632,7 +4633,7 @@ export class PlayerApp {
           <!-- 標題列 -->
           <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; background: rgba(15, 23, 42, 0.95); border-bottom: 1px solid rgba(255,255,255,0.1);">
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-              <h3 style="margin: 0; font-size: 1rem; color: #f8fafc; font-weight: 800;">🔄 PAD ${padTrack.padNum}（${padTrack.name}）曲中音色時間軸</h3>
+              <h3 style="margin: 0; font-size: 1rem; color: #f8fafc; font-weight: 800;">🔄 PAD ${padTrack.padNum}（${escapeHtml(padTrack.name)}）曲中音色時間軸</h3>
               <span style="font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35);">${distinctCount} 種樂器 · ${changes.length} 次切換</span>
             </div>
             <button type="button" id="btn-pad-vt-close-top" style="background: transparent; border: none; color: #94a3b8; font-size: 1.15rem; cursor: pointer; padding: 2px 6px;" title="關閉 (Esc)">✕</button>
@@ -5464,7 +5465,7 @@ export class PlayerApp {
 
       const iconOptionsHtml = PAD_ICON_LIST.map(
         (ic) => `<option value="${ic.code}" ${t.icon === ic.code ? 'selected' : ''}>${ic.labelZh}</option>`
-      ).join('') + (!PAD_ICON_LIST.some(ic => ic.code === t.icon) ? `<option value="${t.icon}" selected>${t.icon}</option>` : '');
+      ).join('') + (!PAD_ICON_LIST.some(ic => ic.code === t.icon) ? `<option value="${escapeHtml(t.icon)}" selected>${escapeHtml(t.icon)}</option>` : '');
 
       const cloneTargetOptionsHtml = [1, 2, 3, 4]
         .filter(num => num !== t.padNum)
@@ -5508,7 +5509,7 @@ export class PlayerApp {
             <div style="display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0;">
               <span style="background: ${color}; color: #090d16; font-weight: 800; font-size: 0.76rem; padding: 2px 7px; border-radius: 5px; flex-shrink: 0;">PAD ${t.padNum}</span>
               ${relationBadgeHtml}
-              <input type="text" class="input-pad-card-name" data-pad-num="${t.padNum}" value="${t.name}"
+              <input type="text" class="input-pad-card-name" data-pad-num="${t.padNum}" value="${escapeHtml(t.name)}"
                      style="background: rgba(9, 13, 22, 0.8); border: 1px solid rgba(255,255,255,0.16); color: #f8fafc; font-weight: 700; font-size: 0.82rem; padding: 3px 8px; border-radius: 5px; width: 100%; min-width: 0;"
                      title="直接修改 Track 0 的 N${t.padNum} 名稱標籤" />
             </div>
@@ -5533,7 +5534,7 @@ export class PlayerApp {
             <button type="button" class="btn-pad-card-voice" data-pad-num="${t.padNum}" data-channel="${t.channel}" data-has-midtrack="${t.hasMidTrackVoiceChanges ? '1' : '0'}"
                     style="flex: 1; min-width: 0; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px; padding: 6px 8px; color: #f8fafc; font-size: 0.78rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 4px; cursor: pointer; text-align: left;"
                     title="${t.hasMidTrackVoiceChanges ? '此軌包含曲中換音色，點擊展開音色時間軸並安全替換單段樂器' : '點擊更換此 Pad 的 Yamaha PSR-SX920 樂器音色 (MSB/LSB/PC)'}">
-              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">🎹 ${t.voiceInfo.voiceName}</span>
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">🎹 ${escapeHtml(t.voiceInfo.voiceName)}</span>
               <span style="font-size: 0.69rem; color: #38bdf8; flex-shrink: 0; white-space: nowrap;">[${t.voiceInfo.panelCode}] ${t.hasMidTrackVoiceChanges ? '🔄' : '✏️'}</span>
             </button>
             <div style="display: flex; align-items: center; gap: 3px; flex-shrink: 0;" title="單軌八度微調 (若為接力旋律則提示同步連動)">
@@ -5589,7 +5590,7 @@ export class PlayerApp {
           <button type="button" class="btn-pad-card-toggle-adv" data-pad-num="${t.padNum}"
                   style="display: flex; align-items: center; justify-content: space-between; width: 100%; background: rgba(15, 23, 42, 0.65); border: 1px dashed rgba(148, 163, 184, 0.25); border-radius: 6px; padding: 4px 8px; color: #94a3b8; font-size: 0.72rem; cursor: pointer; transition: all 0.15s;">
             <span>${this.expandedPadAdvancedNums.has(t.padNum) ? '🎛️ 收合空間效果與進階工具 ▴' : '🎛️ 空間效果與進階工具 ▾'}</span>
-            <span style="font-size: 0.69rem; color: #64748b;">Pan ${formatYamahaPan(t.mixing.pan)} · Rev ${t.mixing.reverb} · ${t.icon}</span>
+            <span style="font-size: 0.69rem; color: #64748b;">Pan ${formatYamahaPan(t.mixing.pan)} · Rev ${t.mixing.reverb} · ${escapeHtml(t.icon)}</span>
           </button>
 
           <!-- 次要進階折疊區 (預設收合) -->
