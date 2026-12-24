@@ -215,6 +215,18 @@ export class PlayerApp {
       this.setFocusedChannel(channel);
     });
     this.trackEditor.setOnOpenVoicePicker((channel) => {
+      if (this.currentParsed && this.currentParsed.format === 'PAD') {
+        const diag = this.currentPadDiagnosis || YamahaPadModifier.analyzePadProject(this.currentParsed);
+        const padTrack = diag.tracks.find(t => t.channel === channel);
+        if (padTrack?.hasMidTrackVoiceChanges) {
+          this.openPadVoiceTimelineModal(padTrack.padNum, channel);
+          return;
+        }
+        if (padTrack) {
+          this.openVoicePickerForChannel(channel, padTrack.padNum);
+          return;
+        }
+      }
       this.openVoicePickerForChannel(channel);
     });
     this.trackEditor.setOnRequestActivate((channel) => {
@@ -546,6 +558,18 @@ export class PlayerApp {
     this.focusedTrackVoice.style.cursor = 'pointer';
     this.focusedTrackVoice.title = '點擊開啟 Yamaha 原廠音色庫更換音色';
     this.focusedTrackVoice.addEventListener('click', () => {
+      if (this.currentParsed && this.currentParsed.format === 'PAD') {
+        const diag = this.currentPadDiagnosis || YamahaPadModifier.analyzePadProject(this.currentParsed);
+        const padTrack = diag.tracks.find(t => t.channel === this.focusedChannel);
+        if (padTrack?.hasMidTrackVoiceChanges) {
+          this.openPadVoiceTimelineModal(padTrack.padNum, this.focusedChannel);
+          return;
+        }
+        if (padTrack) {
+          this.openVoicePickerForChannel(this.focusedChannel, padTrack.padNum);
+          return;
+        }
+      }
       this.openVoicePickerForChannel(this.focusedChannel);
     });
 
@@ -1127,14 +1151,17 @@ export class PlayerApp {
 
   private getChannelPartDef(channel: number): PartDef {
     if (this.currentParsed?.format === 'PAD') {
-      const padNum = channel + 1;
+      const diag = this.currentPadDiagnosis || YamahaPadModifier.analyzePadProject(this.currentParsed);
+      const padTrack = diag.tracks.find(t => t.channel === channel)
+        || diag.tracks.find(t => t.padNum === channel + 1);
+      const padNum = padTrack ? padTrack.padNum : (channel + 1);
       const padColors = ['#38bdf8', '#f59e0b', '#10b981', '#a855f7'];
-      const padName = this.currentParsed.padConfig?.names?.[channel] || `Pad ${padNum}`;
+      const padName = padTrack?.name || this.currentParsed.padConfig?.names?.[padNum - 1] || `Pad ${padNum}`;
       return {
         channel,
         label: `PAD ${padNum} - ${padName}`,
         defaultName: padName,
-        color: padColors[channel % 4],
+        color: padColors[(padNum - 1) % 4],
       };
     }
     if (!styPlaybackEngine.getIsSongMode()) {
@@ -2492,15 +2519,15 @@ export class PlayerApp {
     let totalBars = styPlaybackEngine.getTotalBars();
     const division = this.currentParsed?.division || 480;
     const timeSig = this.currentParsed?.timeSignature || { numerator: 4, denominator: 4 };
-    const voiceInfo = styPlaybackEngine.getPartVoices().get(this.focusedChannel) || null;
+    let voiceInfo = styPlaybackEngine.getPartVoices().get(this.focusedChannel) || null;
     const isActive = this.isChannelActive(this.focusedChannel);
     const ccEvents = styPlaybackEngine.getChannelCCEvents(this.focusedChannel);
 
     let chordMatchEnabled = false;
     if (this.currentParsed?.format === 'PAD') {
-      const padNum = this.focusedChannel + 1;
-      const diag = YamahaPadModifier.analyzePadProject(this.currentParsed);
-      const padTrack = diag.tracks.find(t => t.padNum === padNum);
+      const diag = this.currentPadDiagnosis || YamahaPadModifier.analyzePadProject(this.currentParsed);
+      const padTrack = diag.tracks.find(t => t.channel === this.focusedChannel)
+        || diag.tracks.find(t => t.padNum === this.focusedChannel + 1);
       if (padTrack) {
         chordMatchEnabled = padTrack.chordMatch;
         totalBars = padTrack.barLength;
@@ -2514,6 +2541,15 @@ export class PlayerApp {
           totalTicks = maxEventTick;
           totalBars = Math.ceil(totalTicks / ticksPerBar);
         }
+        voiceInfo = {
+          channel: this.focusedChannel,
+          msb: padTrack.voiceInfo.msb,
+          lsb: padTrack.voiceInfo.lsb,
+          pc: padTrack.voiceInfo.pc,
+          voiceName: padTrack.voiceInfo.voiceName,
+          category: padTrack.voiceInfo.category,
+          panelCode: padTrack.voiceInfo.panelCode,
+        };
       }
     }
 
@@ -2542,24 +2578,30 @@ export class PlayerApp {
     this.focusedTrackBanner.style.setProperty('--part-accent', part.color);
 
     if (this.currentParsed?.format === 'PAD') {
-      const padNum = part.channel + 1;
-      const padName = this.currentParsed.padConfig?.names?.[part.channel] || `Pad ${padNum}`;
-      const diag = YamahaPadModifier.analyzePadProject(this.currentParsed);
-      const padTrack = diag.tracks.find(t => t.padNum === padNum);
+      const diag = this.currentPadDiagnosis || YamahaPadModifier.analyzePadProject(this.currentParsed);
+      const padTrack = diag.tracks.find(t => t.channel === part.channel)
+        || diag.tracks.find(t => t.padNum === part.channel + 1);
+      const padNum = padTrack ? padTrack.padNum : (part.channel + 1);
+      const padName = padTrack?.name || this.currentParsed.padConfig?.names?.[padNum - 1] || `Pad ${padNum}`;
       const barLen = padTrack?.barLength || 1;
       const cmText = padTrack?.chordMatch ? 'CM 跟隨' : 'CM 關閉 (指定調性)';
       const rpText = padTrack?.repeat ? '循環 Repeat' : '單次 One-Shot';
-      const codeBadge = voiceInfo
-        ? (voiceInfo.isLegacyAlias && voiceInfo.legacyCodeLabel
-            ? `${voiceInfo.msb}-${voiceInfo.lsb}-${voiceInfo.pc + 1} · 相容舊碼 ${voiceInfo.legacyCodeLabel}`
-            : `${voiceInfo.msb}-${voiceInfo.lsb}-${voiceInfo.pc + 1}`)
+
+      const displayVoiceName = padTrack?.voiceInfo.voiceName || voiceInfo?.voiceName || part.defaultName;
+      const displayCode = padTrack?.voiceInfo.panelCode
+        || (voiceInfo ? `${voiceInfo.msb}-${voiceInfo.lsb}-${voiceInfo.pc + 1}` : '');
+      const midTrackSuffix = padTrack?.hasMidTrackVoiceChanges
+        ? ` · 🔄 曲中換音色 (${padTrack.distinctVoiceCount}種)`
         : '';
 
       this.focusedTrackTitle.innerHTML = `PAD ${padNum} - ${padName} <span class="banner-status-badge active" style="background: rgba(245, 158, 11, 0.2); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d;">Multi Pad 音軌 · ${barLen} 小節</span>`;
-      this.focusedTrackVoice.textContent = voiceInfo
-        ? `🎹 ${voiceInfo.voiceName} [${codeBadge}]`
-        : part.defaultName;
-      this.focusedTrackMeta.textContent = `音符數: ${noteCount} 個 ｜ 小節長度: ${barLen} 小節 ｜ 模式: ${cmText} · ${rpText} ｜ 類型: ${padTrack?.musicalTypeLabelZh || '一般'}`;
+      this.focusedTrackVoice.textContent = displayCode
+        ? `🎹 ${displayVoiceName} [${displayCode}]${midTrackSuffix}`
+        : `🎹 ${displayVoiceName}${midTrackSuffix}`;
+      this.focusedTrackVoice.title = padTrack?.hasMidTrackVoiceChanges
+        ? '此軌包含曲中換音色，點擊展開音色時間軸並安全替換單段樂器'
+        : '點擊開啟 Yamaha 原廠音色庫更換音色';
+      this.focusedTrackMeta.textContent = `音符數: ${padTrack?.noteCount ?? noteCount} 個 ｜ 小節長度: ${barLen} 小節 ｜ MIDI 通道: CH ${part.channel + 1} ｜ 模式: ${cmText} · ${rpText} ｜ 類型: ${padTrack?.musicalTypeLabelZh || '一般'}`;
     } else if (!isActive) {
       this.focusedTrackTitle.innerHTML = `CH ${part.channel + 1} - ${part.label} <span class="banner-status-badge inactive">⚪ 未啟用 (空白聲部)</span>`;
       this.focusedTrackVoice.innerHTML = `<button id="btn-banner-activate" class="banner-activate-btn" title="為此聲部挑選樂器音色並自動建立 CASM 伴奏轉調規則">➕ 立即啟用此聲部 (挑選樂器)</button>`;
@@ -4356,6 +4398,413 @@ export class PlayerApp {
   }
 
   /**
+   * 【任務 4-1D】開啟 Multi Pad 單軌「曲中音色時間軸清單」彈窗
+   * 顯示該 Pad 軌內每一次 CC0/CC32/PC 音色切換點（小節/拍點、音色、音符數、開頭無音符標頭標註），
+   * 支援單獨替換任一區段的音色，避免誤覆蓋同軌其他客串樂器。
+   */
+  public openPadVoiceTimelineModal(padNum: number, channel: number) {
+    if (!this.currentParsed || this.currentParsed.format !== 'PAD') return;
+
+    let backdrop = document.getElementById('pad-voice-timeline-backdrop') as HTMLElement | null;
+    if (!backdrop) {
+      backdrop = document.createElement('div');
+      backdrop.id = 'pad-voice-timeline-backdrop';
+      backdrop.style.cssText = [
+        'position: fixed',
+        'top: 0',
+        'left: 0',
+        'width: 100vw',
+        'height: 100vh',
+        'background: rgba(3, 7, 18, 0.76)',
+        'backdrop-filter: blur(6px)',
+        '-webkit-backdrop-filter: blur(6px)',
+        'z-index: 9500',
+        'display: none',
+        'align-items: center',
+        'justify-content: center',
+        'padding: 16px',
+        'box-sizing: border-box',
+      ].join(';');
+      document.body.appendChild(backdrop);
+
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) {
+          backdrop!.style.display = 'none';
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && backdrop && backdrop.style.display === 'flex') {
+          // 若 VoicePickerModal 正在最上層開啟，交由 VoicePicker 處理 Esc
+          const vpBackdrop = document.getElementById('voice-picker-backdrop');
+          if (vpBackdrop && vpBackdrop.style.display !== 'none') return;
+          backdrop.style.display = 'none';
+        }
+      });
+    }
+
+    let pendingMode: 'permanent' | 'temporary' = 'temporary';
+    let pendingBar = 1;
+    let pendingBeat = 1;
+    let pendingEndBar = 1;
+    let pendingVoice: YamahaVoice | null = null;
+    let showAddPanel = false;
+    let lastActionNotice = '';
+
+    // 預設起始小節貼近此軌實際發聲小節，方便操作
+    const initDiag = this.currentPadDiagnosis || YamahaPadModifier.analyzePadProject(this.currentParsed);
+    const initTrack = initDiag.tracks.find(t => t.padNum === padNum);
+    if (initTrack) {
+      pendingBar = initTrack.activeBarStart ?? 1;
+      pendingEndBar = pendingBar;
+      if (!initTrack.hasMidTrackVoiceChanges) {
+        // 單音色軌主動開啟時間軸時，直接展開新增面板省一次點擊
+        showAddPanel = true;
+      }
+    }
+
+    const renderContent = () => {
+      if (!this.currentParsed) return;
+      const diag = this.currentPadDiagnosis || YamahaPadModifier.analyzePadProject(this.currentParsed);
+      const padTrack = diag.tracks.find(t => t.padNum === padNum);
+      if (!padTrack) {
+        backdrop!.style.display = 'none';
+        return;
+      }
+
+      const changes = padTrack.voiceChanges || [];
+      const distinctCount = padTrack.distinctVoiceCount ?? 1;
+      const maxBar = Math.max(1, padTrack.barLength || 1);
+      pendingBar = Math.max(1, Math.min(maxBar, pendingBar));
+      pendingEndBar = Math.max(pendingBar, Math.min(maxBar, pendingEndBar));
+
+      // 即時休止空檔預警計算
+      const ppq = Math.max(1, this.currentParsed.division || 480);
+      const beatsPerBar = Math.max(1, this.currentParsed.timeSignature?.numerator || 4);
+      const ticksPerBar = ppq * beatsPerBar;
+      const previewStartTick = Math.max(0, Math.round((pendingBar - 1) * ticksPerBar + (pendingBeat - 1) * ppq));
+      const startGap = YamahaPadModifier.checkVoiceSwitchRestGap(this.currentParsed, padNum, previewStartTick);
+      const gapWarnings: string[] = [];
+      if (startGap.hasWarning && startGap.warningZh) gapWarnings.push(startGap.warningZh);
+      if (pendingMode === 'temporary') {
+        const previewRestoreTick = pendingEndBar * ticksPerBar;
+        const restoreGap = YamahaPadModifier.checkVoiceSwitchRestGap(this.currentParsed, padNum, previewRestoreTick);
+        if (restoreGap.hasWarning && restoreGap.warningZh) {
+          gapWarnings.push(`切回點（第 ${pendingEndBar + 1} 節 1.0 拍）：${restoreGap.warningZh}`);
+        }
+      }
+
+      const rowsHtml = changes.map((vc) => {
+        const catIcon = vc.category === 'Drums' ? '🥁' : (vc.category === 'Percussion' ? '🔔' : (vc.category === 'Bass' ? '🎸' : '🎹'));
+        const statusBadge = vc.isHeaderOnly
+          ? `<span style="font-size: 0.7rem; padding: 2px 7px; border-radius: 4px; background: rgba(148, 163, 184, 0.16); border: 1px solid rgba(148, 163, 184, 0.35); color: #94a3b8;">開頭標頭 · 0 音符</span>`
+          : `<span style="font-size: 0.7rem; padding: 2px 7px; border-radius: 4px; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.4); color: #7dd3fc;"><strong>${vc.noteCountInSegment}</strong> 音符 · ${vc.activeBarRangeLabel}</span>`;
+
+        const deleteBtnHtml = changes.length > 1
+          ? `<button type="button" class="btn-pad-vt-delete" data-vc-index="${vc.index}"
+                     style="flex-shrink: 0; padding: 6px 9px; border-radius: 6px; border: 1px solid rgba(244, 63, 94, 0.45); background: rgba(244, 63, 94, 0.14); color: #fda4af; font-size: 0.76rem; font-weight: 700; cursor: pointer;"
+                     title="刪除此音色切換點（不影響音符與其他切換點）">🗑️</button>`
+          : '';
+
+        return `
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 8px; background: ${vc.isHeaderOnly ? 'rgba(15, 23, 42, 0.55)' : 'rgba(30, 41, 59, 0.85)'}; border: 1px solid ${vc.isHeaderOnly ? 'rgba(148, 163, 184, 0.2)' : 'rgba(56, 189, 248, 0.3)'};">
+            <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1;">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 0.74rem; font-weight: 800; color: #f59e0b; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.35); padding: 1px 7px; border-radius: 4px;">#${vc.index + 1} · 📍 ${vc.positionLabel}</span>
+                ${statusBadge}
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px;">
+                <span style="font-size: 0.88rem; font-weight: 700; color: ${vc.isHeaderOnly ? '#cbd5e1' : '#f8fafc'};">${catIcon} ${vc.voiceName}</span>
+                <span style="font-size: 0.75rem; color: #38bdf8; font-family: monospace;">[${vc.panelCode}]</span>
+                <span style="font-size: 0.72rem; color: #94a3b8;">(${vc.category})</span>
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+              <button type="button" class="btn-pad-vt-replace" data-vc-index="${vc.index}"
+                      style="padding: 6px 11px; border-radius: 6px; border: 1px solid rgba(56, 189, 248, 0.55); background: rgba(14, 165, 233, 0.22); color: #e0f2fe; font-size: 0.77rem; font-weight: 700; cursor: pointer;">
+                ✏️ 更換音色
+              </button>
+              ${deleteBtnHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const pickedVoiceLabel = pendingVoice
+        ? `🎹 ${pendingVoice.name} [${pendingVoice.msb}-${pendingVoice.lsb}-${pendingVoice.pc + 1}]`
+        : '🎹 點擊挑選要切換的 Yamaha 音色...';
+
+      const gapWarnHtml = gapWarnings.length > 0
+        ? `<div style="font-size: 0.72rem; color: #fde68a; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 6px; padding: 6px 9px; line-height: 1.45;">
+             ${gapWarnings.join('<br/>')}
+           </div>`
+        : `<div style="font-size: 0.71rem; color: #86efac;">✅ 切換點前方休止空檔充足，實體琴換音色順暢不切尾音。</div>`;
+
+      const addPanelHtml = showAddPanel
+        ? `<div style="margin-top: 6px; padding: 12px 14px; border-radius: 9px; background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(16, 185, 129, 0.45); display: flex; flex-direction: column; gap: 10px;">
+             <div style="display: flex; align-items: center; justify-content: space-between;">
+               <span style="font-size: 0.84rem; font-weight: 800; color: #6ee7b7;">➕ 新增曲中換音色</span>
+               <button type="button" id="btn-pad-vt-hide-add" style="background: transparent; border: none; color: #94a3b8; font-size: 0.75rem; cursor: pointer;">收合 ▴</button>
+             </div>
+             <!-- 模式選擇 -->
+             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+               <label style="flex: 1; min-width: 180px; display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 0.76rem; color: #f8fafc; background: ${pendingMode === 'temporary' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(30, 41, 59, 0.6)'}; border: 1px solid ${pendingMode === 'temporary' ? 'rgba(52, 211, 153, 0.6)' : 'rgba(148, 163, 184, 0.25)'};">
+                 <input type="radio" name="pad-vt-mode" value="temporary" ${pendingMode === 'temporary' ? 'checked' : ''} style="accent-color: #10b981;" />
+                 <span>⏱️ <strong>臨時客串</strong>（結束自動切回原樂器）</span>
+               </label>
+               <label style="flex: 1; min-width: 180px; display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 0.76rem; color: #f8fafc; background: ${pendingMode === 'permanent' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(30, 41, 59, 0.6)'}; border: 1px solid ${pendingMode === 'permanent' ? 'rgba(56, 189, 248, 0.6)' : 'rgba(148, 163, 184, 0.25)'};">
+                 <input type="radio" name="pad-vt-mode" value="permanent" ${pendingMode === 'permanent' ? 'checked' : ''} style="accent-color: #38bdf8;" />
+                 <span>▶ <strong>從指定小節一路沿用</strong></span>
+               </label>
+             </div>
+             <!-- 位置設定 -->
+             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.77rem; color: #cbd5e1;">
+               <label style="display: flex; align-items: center; gap: 5px;">
+                 <span>起始小節：</span>
+                 <input type="number" id="input-pad-vt-start-bar" min="1" max="${maxBar}" value="${pendingBar}"
+                        style="width: 54px; background: rgba(9, 13, 22, 0.9); border: 1px solid rgba(255,255,255,0.2); color: #f8fafc; padding: 3px 6px; border-radius: 4px; text-align: center;" />
+               </label>
+               ${pendingMode === 'temporary'
+                 ? `<label style="display: flex; align-items: center; gap: 5px;">
+                      <span>結束小節：</span>
+                      <input type="number" id="input-pad-vt-end-bar" min="${pendingBar}" max="${maxBar}" value="${pendingEndBar}"
+                             style="width: 54px; background: rgba(9, 13, 22, 0.9); border: 1px solid rgba(255,255,255,0.2); color: #f8fafc; padding: 3px 6px; border-radius: 4px; text-align: center;" />
+                    </label>
+                    <span style="font-size: 0.72rem; color: #94a3b8;">（將於第 <strong style="color: #7dd3fc;">${pendingEndBar + 1}</strong> 節 1.0 拍自動切回原樂器）</span>`
+                 : `<label style="display: flex; align-items: center; gap: 5px;">
+                      <span>拍點：</span>
+                      <input type="number" id="input-pad-vt-beat" min="1" max="${beatsPerBar}" step="0.5" value="${pendingBeat}"
+                             style="width: 54px; background: rgba(9, 13, 22, 0.9); border: 1px solid rgba(255,255,255,0.2); color: #f8fafc; padding: 3px 6px; border-radius: 4px; text-align: center;" />
+                    </label>`
+               }
+             </div>
+             <!-- 樂器選擇與提交 -->
+             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+               <button type="button" id="btn-pad-vt-pick-voice"
+                       style="flex: 1; min-width: 220px; padding: 7px 10px; border-radius: 6px; border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(30, 41, 59, 0.9); color: ${pendingVoice ? '#f8fafc' : '#94a3b8'}; font-size: 0.8rem; font-weight: 600; cursor: pointer; text-align: left;">
+                 ${pickedVoiceLabel}
+               </button>
+               <button type="button" id="btn-pad-vt-confirm-add" ${pendingVoice ? '' : 'disabled'}
+                       style="padding: 7px 14px; border-radius: 6px; border: 1px solid rgba(16, 185, 129, 0.65); background: ${pendingVoice ? 'rgba(16, 185, 129, 0.28)' : 'rgba(51, 65, 85, 0.5)'}; color: ${pendingVoice ? '#ecfdf5' : '#64748b'}; font-size: 0.8rem; font-weight: 700; cursor: ${pendingVoice ? 'pointer' : 'not-allowed'};">
+                 ✔ 加入切換點
+               </button>
+             </div>
+             ${gapWarnHtml}
+           </div>`
+        : `<button type="button" id="btn-pad-vt-show-add"
+                   style="margin-top: 4px; width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px dashed rgba(52, 211, 153, 0.55); background: rgba(16, 185, 129, 0.1); color: #6ee7b7; font-size: 0.8rem; font-weight: 700; cursor: pointer;">
+             ➕ 新增曲中換音色（一路沿用 / 臨時客串自動切回）
+           </button>`;
+
+      backdrop!.innerHTML = `
+        <div role="dialog" aria-modal="true" style="width: 100%; max-width: 680px; max-height: 86vh; background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.65); display: flex; flex-direction: column; overflow: hidden;">
+          <!-- 標題列 -->
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; background: rgba(15, 23, 42, 0.95); border-bottom: 1px solid rgba(255,255,255,0.1);">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <h3 style="margin: 0; font-size: 1rem; color: #f8fafc; font-weight: 800;">🔄 PAD ${padTrack.padNum}（${padTrack.name}）曲中音色時間軸</h3>
+              <span style="font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35);">${distinctCount} 種樂器 · ${changes.length} 次切換</span>
+            </div>
+            <button type="button" id="btn-pad-vt-close-top" style="background: transparent; border: none; color: #94a3b8; font-size: 1.15rem; cursor: pointer; padding: 2px 6px;" title="關閉 (Esc)">✕</button>
+          </div>
+
+          <!-- 提示說明 -->
+          <div style="padding: 10px 18px; background: rgba(14, 165, 233, 0.08); border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 0.76rem; color: #bae6fd; line-height: 1.5;">
+            💡 點擊各段「<strong>✏️ 更換音色</strong>」可單獨替換不影響他段；也可在下方新增「臨時客串（結束自動切回）」或「一路沿用」切換點。
+            ${lastActionNotice ? `<div style="margin-top: 4px; color: #86efac; font-weight: 600;">${lastActionNotice}</div>` : ''}
+          </div>
+
+          <!-- 切換點清單 + 新增精靈 -->
+          <div style="padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto;">
+            ${rowsHtml || '<div style="color: #94a3b8; font-size: 0.82rem; text-align: center; padding: 16px;">此軌道尚未偵測到 Program Change 音色切換點</div>'}
+            ${addPanelHtml}
+          </div>
+
+          <!-- 底部操作列 -->
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; background: rgba(9, 13, 22, 0.75); border-top: 1px solid rgba(255,255,255,0.08);">
+            <button type="button" id="btn-pad-vt-replace-all"
+                    style="padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.14); color: #fcd34d; font-size: 0.76rem; font-weight: 600; cursor: pointer;"
+                    title="將此 Pad 內所有音色切換點全部覆蓋為同一種樂器">
+              🔧 整軌統一換成單一音色
+            </button>
+            <button type="button" id="btn-pad-vt-close-bottom"
+                    style="padding: 6px 16px; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(30, 41, 59, 0.9); color: #f8fafc; font-size: 0.8rem; font-weight: 600; cursor: pointer;">
+              關閉
+            </button>
+          </div>
+        </div>
+      `;
+
+      backdrop!.querySelector('#btn-pad-vt-close-top')?.addEventListener('click', () => {
+        backdrop!.style.display = 'none';
+      });
+      backdrop!.querySelector('#btn-pad-vt-close-bottom')?.addEventListener('click', () => {
+        backdrop!.style.display = 'none';
+      });
+
+      // 展開/收合新增精靈
+      backdrop!.querySelector('#btn-pad-vt-show-add')?.addEventListener('click', () => {
+        showAddPanel = true;
+        renderContent();
+      });
+      backdrop!.querySelector('#btn-pad-vt-hide-add')?.addEventListener('click', () => {
+        showAddPanel = false;
+        renderContent();
+      });
+
+      // 模式與小節輸入連動
+      backdrop!.querySelectorAll('input[name="pad-vt-mode"]').forEach((radio) => {
+        radio.addEventListener('change', (e) => {
+          pendingMode = (e.target as HTMLInputElement).value as 'permanent' | 'temporary';
+          renderContent();
+        });
+      });
+      backdrop!.querySelector('#input-pad-vt-start-bar')?.addEventListener('change', (e) => {
+        pendingBar = Math.max(1, Math.min(maxBar, parseInt((e.target as HTMLInputElement).value || '1', 10)));
+        if (pendingEndBar < pendingBar) pendingEndBar = pendingBar;
+        renderContent();
+      });
+      backdrop!.querySelector('#input-pad-vt-end-bar')?.addEventListener('change', (e) => {
+        pendingEndBar = Math.max(pendingBar, Math.min(maxBar, parseInt((e.target as HTMLInputElement).value || String(pendingBar), 10)));
+        renderContent();
+      });
+      backdrop!.querySelector('#input-pad-vt-beat')?.addEventListener('change', (e) => {
+        pendingBeat = Math.max(1, Math.min(beatsPerBar, parseFloat((e.target as HTMLInputElement).value || '1')));
+        renderContent();
+      });
+
+      // 挑選新增切換點的音色
+      backdrop!.querySelector('#btn-pad-vt-pick-voice')?.addEventListener('click', () => {
+        const pickerLabel = pendingMode === 'temporary'
+          ? `PAD ${padNum} · 第 ${pendingBar}~${pendingEndBar} 節臨時客串音色`
+          : `PAD ${padNum} · 第 ${pendingBar} 節 ${pendingBeat.toFixed(1)} 拍起換音色`;
+        const initPick = pendingVoice ? {
+          channel,
+          msb: pendingVoice.msb,
+          lsb: pendingVoice.lsb,
+          pc: pendingVoice.pc,
+          voiceName: pendingVoice.name,
+          category: pendingVoice.category,
+          panelCode: `${pendingVoice.msb}-${pendingVoice.lsb}-${pendingVoice.pc + 1}`,
+        } : null;
+
+        this.voicePicker.open(channel, pickerLabel, initPick, (_targetCh, selectedVoice) => {
+          pendingVoice = selectedVoice;
+          renderContent();
+        });
+      });
+
+      // 確認新增切換點
+      backdrop!.querySelector('#btn-pad-vt-confirm-add')?.addEventListener('click', () => {
+        if (!this.currentParsed || !pendingVoice) return;
+        const res = YamahaPadModifier.insertPadVoiceChange(this.currentParsed, padNum, {
+          bar: pendingBar,
+          beat: pendingMode === 'temporary' ? 1 : pendingBeat,
+          voice: { msb: pendingVoice.msb, lsb: pendingVoice.lsb, pc: pendingVoice.pc },
+          mode: pendingMode,
+          endBar: pendingMode === 'temporary' ? pendingEndBar : undefined,
+        });
+        if (res.success) {
+          this.currentPadDiagnosis = YamahaPadModifier.analyzePadProject(this.currentParsed);
+          styPlaybackEngine.refreshSongVoiceChanges(channel);
+          this.renderPadStudioDashboard();
+          this.updateFocusedBanner();
+          this.refreshTrackEditor();
+          styPlaybackEngine.previewVoicePhrase(channel, pendingVoice);
+
+          const desc = pendingMode === 'temporary'
+            ? `已加入第 ${pendingBar}~${pendingEndBar} 節臨時客串「${pendingVoice.name}」（第 ${pendingEndBar + 1} 節自動切回原樂器）`
+            : `已加入第 ${pendingBar} 節 ${pendingBeat.toFixed(1)} 拍起換為「${pendingVoice.name}」`;
+          lastActionNotice = `✅ ${desc}${res.restGapWarningZh ? ` ｜ ${res.restGapWarningZh}` : ''}`;
+          if (this.padStudioStatusMsg) {
+            this.padStudioStatusMsg.textContent = `✅ PAD ${padNum}：${desc}`;
+          }
+          pendingVoice = null;
+          showAddPanel = false;
+          renderContent();
+        }
+      });
+
+      // 刪除單一音色切換點
+      backdrop!.querySelectorAll('.btn-pad-vt-delete').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (!this.currentParsed) return;
+          const vcIndex = parseInt((btn as HTMLElement).getAttribute('data-vc-index') || '0', 10);
+          const targetVc = changes.find(c => c.index === vcIndex);
+          if (!targetVc) return;
+          const ok = YamahaPadModifier.removePadVoiceChangeAtIndex(this.currentParsed, padNum, vcIndex);
+          if (ok) {
+            this.currentPadDiagnosis = YamahaPadModifier.analyzePadProject(this.currentParsed);
+            styPlaybackEngine.refreshSongVoiceChanges(channel);
+            this.renderPadStudioDashboard();
+            this.updateFocusedBanner();
+            this.refreshTrackEditor();
+            lastActionNotice = `🗑️ 已刪除 #${vcIndex + 1}（${targetVc.positionLabel} · ${targetVc.voiceName}）切換點`;
+            if (this.padStudioStatusMsg) {
+              this.padStudioStatusMsg.textContent = `✅ PAD ${padNum}：${lastActionNotice}`;
+            }
+            renderContent();
+          }
+        });
+      });
+
+      // 單段替換音色
+      backdrop!.querySelectorAll('.btn-pad-vt-replace').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const vcIndex = parseInt((btn as HTMLElement).getAttribute('data-vc-index') || '0', 10);
+          const targetVc = changes.find(c => c.index === vcIndex);
+          if (!targetVc) return;
+
+          const label = `PAD ${padNum} · ${targetVc.positionLabel} (${targetVc.voiceName})`;
+          const segVoice = {
+            channel,
+            msb: targetVc.msb,
+            lsb: targetVc.lsb,
+            pc: targetVc.pc,
+            voiceName: targetVc.voiceName,
+            category: targetVc.category,
+            panelCode: targetVc.panelCode,
+          };
+
+          this.voicePicker.open(channel, label, segVoice, (targetCh, selectedVoice) => {
+            if (!this.currentParsed) return;
+            const ok = YamahaPadModifier.replacePadVoiceChangeAtIndex(
+              this.currentParsed,
+              padNum,
+              vcIndex,
+              { msb: selectedVoice.msb, lsb: selectedVoice.lsb, pc: selectedVoice.pc }
+            );
+            if (ok) {
+              this.currentPadDiagnosis = YamahaPadModifier.analyzePadProject(this.currentParsed);
+              styPlaybackEngine.refreshSongVoiceChanges(targetCh);
+              this.renderPadStudioDashboard();
+              this.updateFocusedBanner();
+              this.refreshTrackEditor();
+              styPlaybackEngine.previewVoicePhrase(targetCh, selectedVoice);
+              if (this.padStudioStatusMsg) {
+                this.padStudioStatusMsg.textContent = `✅ 已將 PAD ${padNum}（${targetVc.positionLabel}）音色更換為 ${selectedVoice.name} [${selectedVoice.msb}-${selectedVoice.lsb}-${selectedVoice.pc + 1}]`;
+              }
+              renderContent();
+            }
+          });
+        });
+      });
+
+      // 整軌統一換成單一音色（安全二次確認）
+      backdrop!.querySelector('#btn-pad-vt-replace-all')?.addEventListener('click', () => {
+        const ok = window.confirm(
+          `確定要將 PAD ${padNum}（${padTrack.name}）內的 ${changes.length} 個音色切換點全部覆蓋為同一種樂器嗎？\n\n若只想改其中一段，請取消並點擊該段右側的「✏️ 更換音色」。`
+        );
+        if (!ok) return;
+        backdrop!.style.display = 'none';
+        this.openVoicePickerForChannel(channel, padNum);
+      });
+    };
+
+    renderContent();
+    backdrop.style.display = 'flex';
+  }
+
+  /**
    * 套用選取的 Yamaha 原廠音色至指定聲部
    * 1. 即時更新播放引擎與合成器 / 琴端 MIDI
    * 2. 即時更新記憶體中的 STY 結構 (Track 0 Bank/Program Change + CASM/OTS 混音)
@@ -5010,6 +5459,15 @@ export class PlayerApp {
            </div>`
         : '';
 
+      const midTrackVoiceBannerHtml = t.hasMidTrackVoiceChanges
+        ? `<button type="button" class="btn-pad-card-voice-timeline" data-pad-num="${t.padNum}" data-channel="${t.channel}"
+                   style="width: 100%; font-size: 0.72rem; color: #7dd3fc; background: rgba(14, 165, 233, 0.14); border: 1px solid rgba(56, 189, 248, 0.42); border-radius: 5px; padding: 4px 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; cursor: pointer; text-align: left;"
+                   title="此軌道中途會切換不同樂器，點擊展開音色時間軸清單並針對單段更換音色">
+             <span>🔄 <strong>曲中換音色</strong>（${t.distinctVoiceCount} 種樂器 · ${t.voiceChanges?.length || 0} 次切換）</span>
+             <span style="color: #38bdf8; font-weight: 700; white-space: nowrap;">音色時間軸 ▸</span>
+           </button>`
+        : '';
+
       return `
         <div class="pad-studio-card" data-pad-num="${t.padNum}" data-channel="${t.channel}"
              style="background: rgba(19, 27, 46, 0.92); border: 2px solid ${isFocused ? color : 'rgba(255,255,255,0.1)'}; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: all 0.15s; box-shadow: ${isFocused ? `0 0 14px ${color}33` : 'none'}; min-width: 0; overflow: hidden;">
@@ -5038,13 +5496,13 @@ export class PlayerApp {
             </span>
           </div>
 
-          <!-- 音色選擇按鈕 (點擊開啟 SX920 2,395 音色庫) + 單軌八度微調按鈕組 -->
+          <!-- 音色選擇按鈕 (單音色直接開 SX920 音色庫；多音色開啟音色時間軸) + 單軌八度微調按鈕組 -->
           <div style="display: flex; align-items: center; gap: 6px;">
-            <button type="button" class="btn-pad-card-voice" data-pad-num="${t.padNum}" data-channel="${t.channel}"
-                    style="flex: 1; min-width: 0; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px; padding: 6px 9px; color: #f8fafc; font-size: 0.79rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left;"
-                    title="點擊更換此 Pad 的 Yamaha PSR-SX920 樂器音色 (MSB/LSB/PC)">
-              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">🎹 ${t.voiceInfo.voiceName}</span>
-              <span style="font-size: 0.71rem; color: #38bdf8; flex-shrink: 0; margin-left: 4px;">[${t.voiceInfo.panelCode}] ✏️</span>
+            <button type="button" class="btn-pad-card-voice" data-pad-num="${t.padNum}" data-channel="${t.channel}" data-has-midtrack="${t.hasMidTrackVoiceChanges ? '1' : '0'}"
+                    style="flex: 1; min-width: 0; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 6px; padding: 6px 8px; color: #f8fafc; font-size: 0.78rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 4px; cursor: pointer; text-align: left;"
+                    title="${t.hasMidTrackVoiceChanges ? '此軌包含曲中換音色，點擊展開音色時間軸並安全替換單段樂器' : '點擊更換此 Pad 的 Yamaha PSR-SX920 樂器音色 (MSB/LSB/PC)'}">
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;">🎹 ${t.voiceInfo.voiceName}</span>
+              <span style="font-size: 0.69rem; color: #38bdf8; flex-shrink: 0; white-space: nowrap;">[${t.voiceInfo.panelCode}] ${t.hasMidTrackVoiceChanges ? '🔄' : '✏️'}</span>
             </button>
             <div style="display: flex; align-items: center; gap: 3px; flex-shrink: 0;" title="單軌八度微調 (若為接力旋律則提示同步連動)">
               <button type="button" class="midi-locator-btn btn-pad-card-oct-minus" data-pad-num="${t.padNum}" style="padding: 4px 6px; font-size: 0.71rem; font-weight: 700; color: #ddd6fe; background: rgba(139, 92, 246, 0.16); border-color: rgba(167, 139, 250, 0.4);" title="將此 Pad 單軌往下降一個八度 (-12 半音)">▼ -8度</button>
@@ -5052,6 +5510,7 @@ export class PlayerApp {
             </div>
           </div>
 
+          ${midTrackVoiceBannerHtml}
           ${sweetWarningHtml}
 
           <!-- Repeat (RP) 與 Chord Match (CM) 硬體旗標開關 + 獨奏/靜音 -->
@@ -5133,6 +5592,7 @@ export class PlayerApp {
                         style="background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(255,255,255,0.16); color: #cbd5e1; font-size: 0.71rem; padding: 2px 4px; border-radius: 4px;">
                   ${cloneTargetOptionsHtml}
                 </select>
+                <button type="button" class="midi-locator-btn btn-pad-card-voice-timeline" data-pad-num="${t.padNum}" data-channel="${t.channel}" style="padding: 2px 6px; font-size: 0.71rem; color: #6ee7b7; border-color: rgba(52,211,153,0.4);" title="開啟此 Pad 的曲中音色時間軸，可新增臨時客串或中途換樂器">🔄曲中換音色</button>
                 <button type="button" class="midi-locator-btn btn-pad-card-clone" data-pad-num="${t.padNum}" style="padding: 2px 6px; font-size: 0.71rem; color: #7dd3fc;" title="將此 Pad 的音符、音色與混音複製到選定的目標 Pad">📋複製</button>
                 <button type="button" class="midi-locator-btn btn-pad-card-clear" data-pad-num="${t.padNum}" style="padding: 2px 6px; font-size: 0.71rem; color: #fda4af; border-color: rgba(244,63,94,0.35);" title="一鍵清空此 Pad 的所有音符">🗑️清空</button>
               </div>
@@ -5224,14 +5684,30 @@ export class PlayerApp {
       });
     });
 
-    // 更換音色
+    // 更換音色（多音色軌自動先開啟音色時間軸清單，防止誤蓋其他客串樂器）
     this.padCardsGrid.querySelectorAll('.btn-pad-card-voice').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const padNum = parseInt((btn as HTMLElement).getAttribute('data-pad-num') || '1', 10);
         const ch = parseInt((btn as HTMLElement).getAttribute('data-channel') || '0', 10);
+        const hasMidTrack = (btn as HTMLElement).getAttribute('data-has-midtrack') === '1';
         this.setFocusedChannel(ch);
-        this.openVoicePickerForChannel(ch, padNum);
+        if (hasMidTrack) {
+          this.openPadVoiceTimelineModal(padNum, ch);
+        } else {
+          this.openVoicePickerForChannel(ch, padNum);
+        }
+      });
+    });
+
+    // 曲中換音色徽章橫條（開啟音色時間軸清單）
+    this.padCardsGrid.querySelectorAll('.btn-pad-card-voice-timeline').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const padNum = parseInt((btn as HTMLElement).getAttribute('data-pad-num') || '1', 10);
+        const ch = parseInt((btn as HTMLElement).getAttribute('data-channel') || '0', 10);
+        this.setFocusedChannel(ch);
+        this.openPadVoiceTimelineModal(padNum, ch);
       });
     });
 

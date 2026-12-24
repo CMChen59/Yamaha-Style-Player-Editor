@@ -530,16 +530,22 @@ export class MidiManager {
   /**
    * 傳送 Yamaha 原廠音色切換指令 (Bank Select MSB + LSB + Program Change)
    * 可選傳入 initControllers=true 同步預設充沛音量 (CC7=115) 與表情 (CC11=127)
+   * 可選傳入 timestamp (DOMHighResTimeStamp) 以供播放引擎進行曲中高精度排程切換
    */
-  public sendVoiceChange(channel: number, config: VoiceBankConfig, initControllers: boolean = false): boolean {
+  public sendVoiceChange(
+    channel: number,
+    config: VoiceBankConfig,
+    initControllers: boolean = false,
+    timestamp?: number
+  ): boolean {
     const ch = Math.max(0, Math.min(15, channel));
     const msb = Math.max(0, Math.min(127, Math.round(config.msb)));
     const lsb = Math.max(0, Math.min(127, Math.round(config.lsb)));
     const pc = Math.max(0, Math.min(127, Math.round(config.pc)));
 
-    this.send([0xB0 | ch, 0, msb]);   // CC 0: Bank Select MSB
-    this.send([0xB0 | ch, 32, lsb]);  // CC 32: Bank Select LSB
-    const ok = this.send([0xC0 | ch, pc]); // Program Change
+    this.send([0xB0 | ch, 0, msb], timestamp);   // CC 0: Bank Select MSB
+    this.send([0xB0 | ch, 32, lsb], timestamp);  // CC 32: Bank Select LSB
+    const ok = this.send([0xC0 | ch, pc], timestamp); // Program Change
     this.recordTx(
       'pc',
       ch,
@@ -547,9 +553,9 @@ export class MidiManager {
       [0xB0 | ch, 0, msb, 0xB0 | ch, 32, lsb, 0xC0 | ch, pc]
     );
     if (initControllers) {
-      this.sendControlChange(ch, 7, 115);   // CC 7: Channel Volume (115 飽滿音量)
-      this.sendControlChange(ch, 11, 127);  // CC 11: Expression (127 最大表情)
-      this.sendControlChange(ch, 10, 64);   // CC 10: Pan (置中)
+      this.sendControlChange(ch, 7, 115, timestamp);   // CC 7: Channel Volume (115 飽滿音量)
+      this.sendControlChange(ch, 11, 127, timestamp);  // CC 11: Expression (127 最大表情)
+      this.sendControlChange(ch, 10, 64, timestamp);   // CC 10: Pan (置中)
     }
     return ok;
   }

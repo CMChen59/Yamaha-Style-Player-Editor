@@ -253,6 +253,46 @@ export class SingleTrackEditor {
   }
 
   /**
+   * 【任務 4-1D】依所選音符的 relTick 動態同步頂部工具列的音色顯示與甜區提示（適用曲中換音色軌道）
+   */
+  private syncVoiceDisplayForTick(relTick: number) {
+    const chChanges = styPlaybackEngine.getSectionVoiceChangeEvents().filter(vc => vc.channel === this.channel);
+    if (chChanges.length <= 1) return;
+
+    const effVc = styPlaybackEngine.getEffectiveVoiceChangeAtTick(this.channel, relTick);
+    if (!effVc) return;
+
+    const panelCode = `${effVc.msb}-${effVc.lsb}-${effVc.pc + 1}`;
+    const currentCode = this.voiceInfo ? `${this.voiceInfo.msb}-${this.voiceInfo.lsb}-${this.voiceInfo.pc + 1}` : '';
+    if (currentCode === panelCode) return;
+
+    this.voiceInfo = {
+      channel: this.channel,
+      msb: effVc.msb,
+      lsb: effVc.lsb,
+      pc: effVc.pc,
+      voiceName: effVc.voiceName,
+      category: effVc.category,
+      panelCode,
+    };
+
+    const voiceTag = this.container.querySelector('.editor-voice-tag');
+    if (voiceTag) {
+      voiceTag.textContent = `${effVc.voiceName} 🔄`;
+      voiceTag.setAttribute('title', `此處生效音色：${effVc.voiceName} [${panelCode}]（點擊開啟曲中音色時間軸）`);
+    }
+
+    const sweetPill = this.container.querySelector('#ed-sweetspot-pill') as HTMLElement | null;
+    const sweetProfile = this.getActiveSweetSpotProfile();
+    if (sweetPill && sweetProfile) {
+      const minLbl = this.formatMidiPitchLabel(sweetProfile.sweetMin);
+      const maxLbl = this.formatMidiPitchLabel(sweetProfile.sweetMax);
+      sweetPill.textContent = `🟢 甜區: ${minLbl}(${sweetProfile.sweetMin})~${maxLbl}(${sweetProfile.sweetMax})`;
+      sweetPill.title = `${sweetProfile.labelZh} 黃金音域：${minLbl}(${sweetProfile.sweetMin}) ~ ${maxLbl}(${sweetProfile.sweetMax})`;
+    }
+  }
+
+  /**
    * 【任務 4-1C 模組四】設定當前軌道是否開啟 Chord Match (CM=1)
    * 當開啟 CM=1 時，鋼琴捲軸將在甜區上限下方預留 6 半音標示「🟡 CM=1 轉調預留區」
    */
@@ -1030,6 +1070,7 @@ export class SingleTrackEditor {
     const timeRuler = document.createElement('div');
     timeRuler.className = `editor-time-ruler${this.isHighContrastGrid ? ' high-contrast-ruler' : ''}`;
     timeRuler.style.width = `${totalWidthPx}px`;
+    timeRuler.style.position = 'relative';
 
     for (let bar = 1; bar <= this.totalBars; bar++) {
       const barCell = document.createElement('div');
@@ -1061,6 +1102,50 @@ export class SingleTrackEditor {
       this.updateStepCursor();
     });
 
+    // 【任務 4-1D 階段三】小節尺規「曲中音色切換旗幟」：清楚標示每一段樂器起點，點擊可開啟音色時間軸管理
+    const chVoiceChanges = styPlaybackEngine.getSectionVoiceChangeEvents().filter(vc => vc.channel === this.channel);
+    const hasMidTrackFlags = chVoiceChanges.length > 1;
+    if (hasMidTrackFlags && this.totalTicks > 0) {
+      const ticksPerBarForFlag = Math.max(1, this.division * beatsPerBar);
+      for (const vc of chVoiceChanges) {
+        const xPos = Math.max(0, Math.min(totalWidthPx - 4, (vc.relTick / this.totalTicks) * totalWidthPx));
+        const barNum = Math.floor(vc.relTick / ticksPerBarForFlag) + 1;
+        const beatNum = (Math.round((((vc.relTick % ticksPerBarForFlag) / Math.max(1, this.division)) + 1) * 10) / 10).toFixed(1);
+        const panelCode = `${vc.msb}-${vc.lsb}-${vc.pc + 1}`;
+
+        const flagBtn = document.createElement('button');
+        flagBtn.type = 'button';
+        flagBtn.className = 'ruler-voice-change-flag';
+        flagBtn.style.cssText = [
+          'position: absolute',
+          `left: ${xPos}px`,
+          'top: 2px',
+          'z-index: 12',
+          'padding: 1px 6px',
+          'border-radius: 4px',
+          'border: 1px solid rgba(56, 189, 248, 0.75)',
+          'background: rgba(14, 165, 233, 0.28)',
+          'color: #e0f2fe',
+          'font-size: 0.68rem',
+          'font-weight: 700',
+          'line-height: 1.3',
+          'white-space: nowrap',
+          'cursor: pointer',
+          'box-shadow: 0 2px 6px rgba(0,0,0,0.45)',
+          'max-width: 150px',
+          'overflow: hidden',
+          'text-overflow: ellipsis',
+        ].join(';');
+        flagBtn.textContent = `🔄 ${vc.voiceName}`;
+        flagBtn.title = `第 ${barNum} 節 ${beatNum} 拍 · ${vc.voiceName} [${panelCode}]（點擊管理曲中音色時間軸）`;
+        flagBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.onOpenVoicePicker?.(this.channel);
+        });
+        timeRuler.appendChild(flagBtn);
+      }
+    }
+
     canvasWrap.appendChild(timeRuler);
 
     // 網格底層與音符層
@@ -1068,6 +1153,26 @@ export class SingleTrackEditor {
     gridContent.className = `editor-grid-content${this.isHighContrastGrid ? ' high-contrast-grid' : ''}`;
     gridContent.style.width = `${totalWidthPx}px`;
     gridContent.style.height = `${this.rows.length * this.rowHeight}px`;
+
+    // 【任務 4-1D 階段三】曲中音色切換垂直分隔虛線（與上方小節尺規旗幟精準對齊）
+    if (hasMidTrackFlags && this.totalTicks > 0) {
+      for (const vc of chVoiceChanges) {
+        const xPos = Math.max(0, Math.min(totalWidthPx - 2, (vc.relTick / this.totalTicks) * totalWidthPx));
+        const divider = document.createElement('div');
+        divider.className = 'grid-voice-change-divider';
+        divider.style.cssText = [
+          'position: absolute',
+          `left: ${xPos}px`,
+          'top: 0',
+          `height: ${this.rows.length * this.rowHeight}px`,
+          'width: 0',
+          'border-left: 1.5px dashed rgba(56, 189, 248, 0.55)',
+          'pointer-events: none',
+          'z-index: 3',
+        ].join(';');
+        gridContent.appendChild(divider);
+      }
+    }
 
     // 1. 繪製偶數小節斑馬紋條紋 (Zebra Stripes for alternating bars)
     for (let bar = 0; bar < this.totalBars; bar++) {
@@ -2156,6 +2261,7 @@ export class SingleTrackEditor {
     } else if (count === 1) {
       const ev = Array.from(this.selectedEvents)[0];
       const row = this.rows.find(r => r.note === ev.noteNumber);
+      this.syncVoiceDisplayForTick(ev.relTick);
       if (this.velStatus) {
         this.velStatus.textContent = `選取音符: ${row?.label || ev.noteNumber} (Tick: ${ev.relTick}) | 力度: ${ev.velocity}`;
       }
@@ -2165,7 +2271,7 @@ export class SingleTrackEditor {
       }
       if (previewSound) {
         try {
-          styPlaybackEngine.previewNote(this.channel, ev.noteNumber, ev.velocity, 220);
+          styPlaybackEngine.previewNote(this.channel, ev.noteNumber, ev.velocity, 220, ev.relTick);
         } catch {
           // 略過無音訊硬體環境
         }
@@ -2183,7 +2289,8 @@ export class SingleTrackEditor {
       if (previewSound) {
         try {
           const highest = [...this.selectedEvents].sort((a, b) => b.noteNumber - a.noteNumber)[0];
-          styPlaybackEngine.previewNote(this.channel, highest.noteNumber, highest.velocity, 220);
+          this.syncVoiceDisplayForTick(highest.relTick);
+          styPlaybackEngine.previewNote(this.channel, highest.noteNumber, highest.velocity, 220, highest.relTick);
         } catch {
           // 略過無音訊硬體環境
         }

@@ -74,6 +74,34 @@ export type PadMusicalType =
   | 'MELODY_INTRO'; // 跨小節長旋律 / 完整前奏 / 含和聲轉折或導音花音 (如 2010-1 空港，鐵律強制 CM = OFF 並用固定調性平移)
 
 /**
+ * 【任務 4-1D】單一 Pad 軌道內的音色切換時間點 (CC0 / CC32 / Program Change)
+ */
+export interface PadVoiceChangePoint {
+  /** 依時間軸排序的切換點索引 (0-based) */
+  index: number;
+  /** 絕對 Tick 位置 (以 Program Change 事件的 absTick 為準) */
+  tick: number;
+  /** 所屬小節 (1-based) */
+  bar: number;
+  /** 所屬拍點 (1-based，例如 1.0、2.5) */
+  beat: number;
+  /** 易讀位置標籤，如 '第 1 節 1.0 拍' */
+  positionLabel: string;
+  msb: number;
+  lsb: number;
+  pc: number;
+  voiceName: string;
+  category: string;
+  panelCode: string;
+  /** 此切換點生效區間內（直到下一次切換前）實際發聲的音符數 */
+  noteCountInSegment: number;
+  /** 此音色生效區間內實際發聲的小節範圍標籤（例如 '第 4 節'、'第 8~16 節'；若 0 音符則為 '無音符'） */
+  activeBarRangeLabel: string;
+  /** 若為開頭初始標頭或此區間內 0 音符且軌道有其他切換點，標記為 true */
+  isHeaderOnly: boolean;
+}
+
+/**
  * 單一 Pad 軌道 (Pad 1 ~ 4) 樂理與混音診斷結果
  */
 export interface PadTrackDiagnosis {
@@ -112,6 +140,12 @@ export interface PadTrackDiagnosis {
     category: string;
     panelCode: string;
   };
+  /** 【任務 4-1D】軌內所有音色切換點（按時間排序） */
+  voiceChanges?: PadVoiceChangePoint[];
+  /** 【任務 4-1D】軌內是否含曲中換音色（實際存在 2 種以上不同音色切換） */
+  hasMidTrackVoiceChanges?: boolean;
+  /** 【任務 4-1D】軌內相異音色種類數（依 MSB-LSB-PC 去重） */
+  distinctVoiceCount?: number;
   mixing: {
     volume: number;
     pan: number;
@@ -691,6 +725,33 @@ export class YamahaPadModifier {
       const barLength = this.getPadBarLength(parsed, padNum);
       const noteCount = notes.length;
 
+      // 【任務 4-1D】解析軌內所有音色切換點 (CC0 / CC32 / PC) 與各段實際發聲音符數
+      const voiceChanges = this.extractTrackVoiceChanges(parsed, track, notes);
+      const distinctVoiceSet = new Set(voiceChanges.map(vc => `${vc.msb}-${vc.lsb}-${vc.pc}`));
+      const distinctVoiceCount = distinctVoiceSet.size > 0 ? distinctVoiceSet.size : (noteCount > 0 ? 1 : 0);
+      const hasMidTrackVoiceChanges = voiceChanges.length > 1 && distinctVoiceSet.size > 1;
+
+      // 決定小卡代表主音色：若有音色切換點，優先採用「實際發聲音符數最多」的切換點（平手時取較早出現者）
+      let primaryVoiceInfo: { msb: number; lsb: number; pc: number; voiceName: string; category: string; panelCode: string } = {
+        msb, lsb, pc, voiceName, category, panelCode,
+      };
+      if (voiceChanges.length > 0) {
+        let bestVc = voiceChanges[0];
+        for (const vc of voiceChanges) {
+          if (vc.noteCountInSegment > bestVc.noteCountInSegment) {
+            bestVc = vc;
+          }
+        }
+        primaryVoiceInfo = {
+          msb: bestVc.msb,
+          lsb: bestVc.lsb,
+          pc: bestVc.pc,
+          voiceName: bestVc.voiceName,
+          category: bestVc.category,
+          panelCode: bestVc.panelCode,
+        };
+      }
+
       if (noteCount === 0) {
         tracksDiagnosis.push({
           padNum,
@@ -715,7 +776,10 @@ export class YamahaPadModifier {
           recommendedChordMatch: false,
           hasChordMatchConflict: false,
           recommendationReasonZh: '此軌無發聲音符',
-          voiceInfo: { msb, lsb, pc, voiceName, category, panelCode },
+          voiceInfo: primaryVoiceInfo,
+          voiceChanges,
+          hasMidTrackVoiceChanges,
+          distinctVoiceCount,
           mixing: { volume, pan, expression, reverb, chorus },
         });
         continue;
@@ -835,7 +899,10 @@ export class YamahaPadModifier {
         recommendedChordMatch,
         hasChordMatchConflict,
         recommendationReasonZh,
-        voiceInfo: { msb, lsb, pc, voiceName, category, panelCode },
+        voiceInfo: primaryVoiceInfo,
+        voiceChanges,
+        hasMidTrackVoiceChanges,
+        distinctVoiceCount,
         mixing: { volume, pan, expression, reverb, chorus },
       });
     }
@@ -1425,6 +1492,514 @@ export class YamahaPadModifier {
   }
 
   /**
+   * 【任務 4-1D】解析單一 Pad 軌道內所有的音色切換時間點 (CC0 / CC32 / Program Change)
+   * 並統計每個音色切換區間內實際發聲的音符數量與小節範圍。
+   */
+  public static extractTrackVoiceChanges(
+    parsed: YamahaFileParsed,
+    track: MidiTrack | undefined,
+    preExtractedNotes?: Array<{ note: number; startTick: number; durationTick: number; velocity: number }>
+  ): PadVoiceChangePoint[] {
+    if (!track || !track.events || track.events.length === 0) return [];
+
+    const ppq = Math.max(1, parsed.division || 480);
+    const beatsPerBar = Math.max(1, parsed.timeSignature?.numerator || 4);
+    const ticksPerBar = ppq * beatsPerBar;
+    const notes = preExtractedNotes ?? this.extractTrackNotes(track);
+
+    let absTick = 0;
+    let curMsb = 0;
+    let curLsb = 0;
+    const rawPoints: Array<{ tick: number; msb: number; lsb: number; pc: number }> = [];
+
+    for (const ev of track.events) {
+      absTick += ev.delta;
+      if (ev.type === 'controlChange') {
+        if (ev.controller === 0 && ev.value !== undefined) curMsb = ev.value;
+        else if (ev.controller === 32 && ev.value !== undefined) curLsb = ev.value;
+      } else if (ev.type === 'programChange') {
+        const pc = ev.program ?? 0;
+        // 若同一個 tick 重複出現多個 PC，保留最後一個生效者
+        if (rawPoints.length > 0 && rawPoints[rawPoints.length - 1].tick === absTick) {
+          rawPoints[rawPoints.length - 1] = { tick: absTick, msb: curMsb, lsb: curLsb, pc };
+        } else {
+          rawPoints.push({ tick: absTick, msb: curMsb, lsb: curLsb, pc });
+        }
+      }
+    }
+
+    if (rawPoints.length === 0) return [];
+
+    return rawPoints.map((pt, idx) => {
+      const nextTick = idx + 1 < rawPoints.length ? rawPoints[idx + 1].tick : Number.POSITIVE_INFINITY;
+      const segNotes = notes.filter(n => n.startTick >= pt.tick && n.startTick < nextTick);
+      const noteCountInSegment = segNotes.length;
+
+      let activeBarRangeLabel = '無音符';
+      if (segNotes.length > 0) {
+        const segBars = segNotes.map(n => Math.floor(n.startTick / ticksPerBar) + 1);
+        const minBar = Math.min(...segBars);
+        const maxBar = Math.max(...segBars);
+        activeBarRangeLabel = minBar === maxBar ? `第 ${minBar} 節` : `第 ${minBar}~${maxBar} 節`;
+      }
+
+      const bar = Math.floor(pt.tick / ticksPerBar) + 1;
+      const rawBeat = ((pt.tick % ticksPerBar) / ppq) + 1;
+      const beat = Math.round(rawBeat * 10) / 10;
+      const positionLabel = `第 ${bar} 節 ${beat.toFixed(1)} 拍`;
+
+      const resolved = resolveYamahaVoiceWithAlias(pt.msb, pt.lsb, pt.pc);
+      const voiceName = resolved?.voice ? resolved.voice.name : `Program ${pt.pc + 1}`;
+      const category = resolved?.voice ? resolved.voice.category : 'Synth';
+      const panelCode = resolved ? resolved.panelCode : `${pt.msb}-${pt.lsb}-${pt.pc + 1}`;
+
+      return {
+        index: idx,
+        tick: pt.tick,
+        bar,
+        beat,
+        positionLabel,
+        msb: pt.msb,
+        lsb: pt.lsb,
+        pc: pt.pc,
+        voiceName,
+        category,
+        panelCode,
+        noteCountInSegment,
+        activeBarRangeLabel,
+        isHeaderOnly: noteCountInSegment === 0 && rawPoints.length > 1,
+      };
+    });
+  }
+
+  /**
+   * 【任務 4-1D】精準替換指定 Pad 軌道中「第 changeIndex 個音色切換點」的音色 (MSB / LSB / PC)。
+   * - 嚴格保持其他時間點的音色切換點不變，絕不覆蓋同軌的客串樂器。
+   * - 嚴守 Yamaha 標準順序：CC0 (MSB) ➔ CC32 (LSB) ➔ Program Change (PC)，位於同 Tick 且排在同 Tick 之 NoteOn 之前。
+   * - 嚴格保持 Delta-Time 守恆，所有音符時間軸 0 偏移。
+   */
+  public static replacePadVoiceChangeAtIndex(
+    parsed: YamahaFileParsed,
+    padNum: number,
+    changeIndex: number,
+    voice: { msb: number; lsb: number; pc: number }
+  ): boolean {
+    const track = parsed.tracks[padNum];
+    if (!track || !track.events || track.events.length === 0) return false;
+
+    // 1. 轉成帶絕對 Tick 與原始索引的清單
+    let curTick = 0;
+    const annotated = track.events.map((ev, origIdx) => {
+      curTick += ev.delta;
+      return { ev: { ...ev }, absTick: curTick, origIdx, insertOrder: 100 };
+    });
+
+    // 2. 收集所有 programChange（若同 Tick 有重複 PC，視為同一個切換點群組）
+    const pcGroups: Array<{ tick: number; origIndices: number[]; channel: number }> = [];
+    for (const item of annotated) {
+      if (item.ev.type === 'programChange') {
+        const ch = item.ev.channel ?? (padNum - 1);
+        if (pcGroups.length > 0 && pcGroups[pcGroups.length - 1].tick === item.absTick) {
+          pcGroups[pcGroups.length - 1].origIndices.push(item.origIdx);
+        } else {
+          pcGroups.push({ tick: item.absTick, origIndices: [item.origIdx], channel: ch });
+        }
+      }
+    }
+
+    if (changeIndex < 0 || changeIndex >= pcGroups.length) return false;
+
+    const targetGroup = pcGroups[changeIndex];
+    const targetTick = targetGroup.tick;
+    const targetChannel = targetGroup.channel;
+    const firstTargetPcOrigIdx = targetGroup.origIndices[0];
+    const lastTargetPcOrigIdx = targetGroup.origIndices[targetGroup.origIndices.length - 1];
+    const prevPcOrigIdx = changeIndex > 0
+      ? pcGroups[changeIndex - 1].origIndices[pcGroups[changeIndex - 1].origIndices.length - 1]
+      : -1;
+
+    // 找出此目標 PC 之前最後一顆 NoteOn 的 origIdx，避免誤刪上一段區間內的 CC0/CC32
+    let lastNoteBeforeTargetIdx = prevPcOrigIdx;
+    for (const item of annotated) {
+      if (item.origIdx > prevPcOrigIdx && item.origIdx < firstTargetPcOrigIdx) {
+        if (item.ev.type === 'noteOn' && (item.ev.velocity ?? 0) > 0) {
+          lastNoteBeforeTargetIdx = item.origIdx;
+        }
+      }
+    }
+
+    // 3. 標記要移除的舊事件：目標 PC 群組本身，以及屬於該次切換的舊 CC0 / CC32
+    const removeIndices = new Set<number>(targetGroup.origIndices);
+    for (const item of annotated) {
+      if (item.origIdx > lastNoteBeforeTargetIdx && item.origIdx <= lastTargetPcOrigIdx) {
+        if (item.ev.type === 'controlChange' && (item.ev.controller === 0 || item.ev.controller === 32)) {
+          removeIndices.add(item.origIdx);
+        }
+      }
+      // 若同一個 targetTick 上剛好有排在 PC 後面的殘留 CC0 / CC32 也一併清理
+      if (item.absTick === targetTick && item.origIdx > lastTargetPcOrigIdx) {
+        if (item.ev.type === 'controlChange' && (item.ev.controller === 0 || item.ev.controller === 32)) {
+          removeIndices.add(item.origIdx);
+        }
+      }
+    }
+
+    const kept = annotated.filter(item => !removeIndices.has(item.origIdx));
+
+    // 4. 決定同一個 targetTick 的排序權重：
+    //    新插入的 CC0 (10) -> CC32 (11) -> PC (12) 必須排在同 Tick 的 NoteOn (200) 之前，
+    //    而排在同 Tick 的 Meta / 其他非 NoteOn 初始事件（如音量/殘響）之後或原位附近。
+    for (const item of kept) {
+      if (item.absTick === targetTick) {
+        if (item.ev.type === 'noteOn' || item.ev.type === 'noteOff') {
+          item.insertOrder = 200;
+        } else if (item.origIdx < firstTargetPcOrigIdx) {
+          item.insertOrder = 5;
+        } else {
+          item.insertOrder = 150;
+        }
+      }
+    }
+
+    const msbVal = Math.max(0, Math.min(127, Math.round(voice.msb)));
+    const lsbVal = Math.max(0, Math.min(127, Math.round(voice.lsb)));
+    const pcVal = Math.max(0, Math.min(127, Math.round(voice.pc)));
+
+    kept.push(
+      {
+        ev: { delta: 0, type: 'controlChange', channel: targetChannel, controller: 0, value: msbVal },
+        absTick: targetTick,
+        origIdx: firstTargetPcOrigIdx,
+        insertOrder: 10,
+      },
+      {
+        ev: { delta: 0, type: 'controlChange', channel: targetChannel, controller: 32, value: lsbVal },
+        absTick: targetTick,
+        origIdx: firstTargetPcOrigIdx,
+        insertOrder: 11,
+      },
+      {
+        ev: { delta: 0, type: 'programChange', channel: targetChannel, program: pcVal },
+        absTick: targetTick,
+        origIdx: firstTargetPcOrigIdx,
+        insertOrder: 12,
+      }
+    );
+
+    // 5. 依絕對 Tick + 優先序穩定排序，並還原 Delta-Time
+    kept.sort((a, b) => {
+      if (a.absTick !== b.absTick) return a.absTick - b.absTick;
+      if (a.insertOrder !== b.insertOrder) return a.insertOrder - b.insertOrder;
+      return a.origIdx - b.origIdx;
+    });
+
+    let prevTick = 0;
+    track.events = kept.map(item => {
+      const delta = Math.max(0, item.absTick - prevTick);
+      prevTick = item.absTick;
+      item.ev.delta = delta;
+      return item.ev;
+    });
+
+    this.rebuildTrackRawChunk(track);
+    return true;
+  }
+
+  /**
+   * 【任務 4-1D 階段三】檢查指定 Tick 插入音色切換前，與前一顆音符尾音之間的休止空檔是否充足。
+   * - 若前一顆音符尚未結束即跨越切換點，或尾音距離切換點小於 1/4 拍（ppq / 4），回傳友善中文提醒。
+   */
+  public static checkVoiceSwitchRestGap(
+    parsed: YamahaFileParsed,
+    padNum: number,
+    targetTick: number
+  ): { hasWarning: boolean; gapTicks: number; warningZh?: string } {
+    const track = parsed.tracks[padNum];
+    if (!track || !track.events) return { hasWarning: false, gapTicks: Number.POSITIVE_INFINITY };
+
+    const ppq = Math.max(1, parsed.division || 480);
+    const minSafeGapTicks = Math.round(ppq / 4); // 1/4 拍安全緩衝
+    const notes = this.extractTrackNotes(track);
+    if (notes.length === 0) return { hasWarning: false, gapTicks: Number.POSITIVE_INFINITY };
+
+    let minGap = Number.POSITIVE_INFINITY;
+    let overlapsNote = false;
+
+    for (const n of notes) {
+      const noteEnd = n.startTick + n.durationTick;
+      if (n.startTick < targetTick && noteEnd > targetTick) {
+        overlapsNote = true;
+        minGap = Math.min(minGap, targetTick - noteEnd);
+      } else if (noteEnd <= targetTick) {
+        minGap = Math.min(minGap, targetTick - noteEnd);
+      }
+    }
+
+    if (overlapsNote) {
+      return {
+        hasWarning: true,
+        gapTicks: minGap,
+        warningZh: '⚠️ 切換點正好落在前一顆音符持續發聲期間，實體琴換音色時可能會切斷前音尾音。',
+      };
+    }
+
+    if (minGap < minSafeGapTicks) {
+      const beatsGap = (minGap / ppq).toFixed(2);
+      return {
+        hasWarning: true,
+        gapTicks: minGap,
+        warningZh: `⚠️ 切換點前方僅餘 ${beatsGap} 拍休止空檔（建議 ≥ 0.25 拍），實體琴換音色時可能輕微切到殘響尾音。`,
+      };
+    }
+
+    return { hasWarning: false, gapTicks: minGap };
+  }
+
+  /**
+   * 內部輔助：在指定 absTick 寫入單次 CC0 -> CC32 -> PC（若該 Tick 已有切換點則原地覆蓋），維持 Delta-Time 100% 守恆
+   */
+  private static upsertVoiceChangeAtTickInternal(
+    track: MidiTrack,
+    targetChannel: number,
+    targetTick: number,
+    voice: { msb: number; lsb: number; pc: number }
+  ): void {
+    let curTick = 0;
+    const annotated = track.events.map((ev, origIdx) => {
+      curTick += ev.delta;
+      return { ev: { ...ev }, absTick: curTick, origIdx, insertOrder: 100 };
+    });
+
+    // 移除同一 targetTick 原本已存在的 CC0 / CC32 / PC，避免重複堆疊
+    const kept = annotated.filter(item => {
+      if (item.absTick !== targetTick) return true;
+      if (item.ev.type === 'programChange') return false;
+      if (item.ev.type === 'controlChange' && (item.ev.controller === 0 || item.ev.controller === 32)) return false;
+      return true;
+    });
+
+    // 調整同一 targetTick 其他事件順序：CC0(10) -> CC32(11) -> PC(12) 必須排在 NoteOn/NoteOff(200) 與 EOT(999) 之前
+    for (const item of kept) {
+      if (item.absTick === targetTick) {
+        if (item.ev.type === 'meta' && item.ev.metaType === 0x2f) {
+          item.insertOrder = 999;
+        } else if (item.ev.type === 'noteOn' || item.ev.type === 'noteOff') {
+          item.insertOrder = 200;
+        } else {
+          item.insertOrder = 5;
+        }
+      }
+    }
+
+    const msbVal = Math.max(0, Math.min(127, Math.round(voice.msb)));
+    const lsbVal = Math.max(0, Math.min(127, Math.round(voice.lsb)));
+    const pcVal = Math.max(0, Math.min(127, Math.round(voice.pc)));
+
+    kept.push(
+      {
+        ev: { delta: 0, type: 'controlChange', channel: targetChannel, controller: 0, value: msbVal },
+        absTick: targetTick,
+        origIdx: -3,
+        insertOrder: 10,
+      },
+      {
+        ev: { delta: 0, type: 'controlChange', channel: targetChannel, controller: 32, value: lsbVal },
+        absTick: targetTick,
+        origIdx: -2,
+        insertOrder: 11,
+      },
+      {
+        ev: { delta: 0, type: 'programChange', channel: targetChannel, program: pcVal },
+        absTick: targetTick,
+        origIdx: -1,
+        insertOrder: 12,
+      }
+    );
+
+    // 確保 End-Of-Track (Meta 0x2F) 永遠位於軌道最末端且 absTick >= targetTick
+    let maxNonEotTick = targetTick;
+    for (const item of kept) {
+      if (!(item.ev.type === 'meta' && item.ev.metaType === 0x2f)) {
+        if (item.absTick > maxNonEotTick) maxNonEotTick = item.absTick;
+      }
+    }
+    for (const item of kept) {
+      if (item.ev.type === 'meta' && item.ev.metaType === 0x2f) {
+        if (item.absTick < maxNonEotTick) item.absTick = maxNonEotTick;
+        item.insertOrder = 999;
+      }
+    }
+
+    kept.sort((a, b) => {
+      if (a.absTick !== b.absTick) return a.absTick - b.absTick;
+      if (a.insertOrder !== b.insertOrder) return a.insertOrder - b.insertOrder;
+      return a.origIdx - b.origIdx;
+    });
+
+    let prevTick = 0;
+    track.events = kept.map(item => {
+      const delta = Math.max(0, item.absTick - prevTick);
+      prevTick = item.absTick;
+      item.ev.delta = delta;
+      return item.ev;
+    });
+  }
+
+  /**
+   * 【任務 4-1D 階段三】在指定 Pad 軌道新增曲中換音色切換點
+   * - mode = 'permanent'：從指定 (bar, beat) 起一路沿用新樂器
+   * - mode = 'temporary'：僅在 [bar ~ endBar] 區間臨時客串，結束於第 (endBar + 1) 節第 1 拍自動切回原本生效的樂器
+   */
+  public static insertPadVoiceChange(
+    parsed: YamahaFileParsed,
+    padNum: number,
+    options: {
+      bar: number;
+      beat?: number;
+      voice: { msb: number; lsb: number; pc: number };
+      mode?: 'permanent' | 'temporary';
+      endBar?: number;
+    }
+  ): { success: boolean; insertedTick: number; restoreTick?: number; restGapWarningZh?: string } {
+    const track = parsed.tracks[padNum];
+    if (!track || !track.events) {
+      return { success: false, insertedTick: 0 };
+    }
+
+    const ppq = Math.max(1, parsed.division || 480);
+    const beatsPerBar = Math.max(1, parsed.timeSignature?.numerator || 4);
+    const ticksPerBar = ppq * beatsPerBar;
+
+    const bar = Math.max(1, Math.floor(options.bar));
+    const beat = Math.max(1, options.beat ?? 1);
+    const startTick = Math.max(0, Math.round((bar - 1) * ticksPerBar + (beat - 1) * ppq));
+
+    const firstChanEv = track.events.find(e => e.channel !== undefined);
+    const targetChannel = firstChanEv?.channel ?? (padNum - 1);
+
+    // 若原軌完全沒有初始 PC，先在 Tick 0 補上目前預設音色（避免插入中段切換後前半段沒初始標頭）
+    const existingChanges = this.extractTrackVoiceChanges(parsed, track);
+    let restoreVoice: { msb: number; lsb: number; pc: number } = { msb: 0, lsb: 0, pc: 0 };
+    if (existingChanges.length > 0) {
+      // 找出在 startTick 之前最近生效的樂器作為臨時客串結束時的還原目標
+      let prevVc = existingChanges[0];
+      for (const vc of existingChanges) {
+        if (vc.tick <= startTick) prevVc = vc;
+      }
+      restoreVoice = { msb: prevVc.msb, lsb: prevVc.lsb, pc: prevVc.pc };
+    } else if (startTick > 0) {
+      this.upsertVoiceChangeAtTickInternal(track, targetChannel, 0, restoreVoice);
+    }
+
+    // 檢查起點休止空檔
+    const gapCheck = this.checkVoiceSwitchRestGap(parsed, padNum, startTick);
+    const warnings: string[] = [];
+    if (gapCheck.hasWarning && gapCheck.warningZh) {
+      warnings.push(gapCheck.warningZh);
+    }
+
+    // 寫入起點新音色
+    this.upsertVoiceChangeAtTickInternal(track, targetChannel, startTick, options.voice);
+
+    let restoreTick: number | undefined;
+    if (options.mode === 'temporary') {
+      const endBar = Math.max(bar, Math.floor(options.endBar ?? bar));
+      restoreTick = endBar * ticksPerBar; // 第 (endBar + 1) 小節第 1 拍
+      const restoreGap = this.checkVoiceSwitchRestGap(parsed, padNum, restoreTick);
+      if (restoreGap.hasWarning && restoreGap.warningZh) {
+        warnings.push(`切回原樂器位置（第 ${endBar + 1} 節 1.0 拍）：${restoreGap.warningZh}`);
+      }
+      this.upsertVoiceChangeAtTickInternal(track, targetChannel, restoreTick, restoreVoice);
+    }
+
+    this.rebuildTrackRawChunk(track);
+    return {
+      success: true,
+      insertedTick: startTick,
+      restoreTick,
+      restGapWarningZh: warnings.length > 0 ? warnings.join(' ') : undefined,
+    };
+  }
+
+  /**
+   * 【任務 4-1D 階段三】刪除指定 Pad 軌道中的第 changeIndex 個音色切換點（含其專屬 CC0 / CC32 / PC）
+   * - 防呆保護：若軌道僅剩 1 個音色切換點，不允許刪除（回傳 false），確保軌道保留初始音色標頭。
+   * - 嚴格保持 Delta-Time 100% 守恆，不影響其他切換點與所有音符時間軸。
+   */
+  public static removePadVoiceChangeAtIndex(
+    parsed: YamahaFileParsed,
+    padNum: number,
+    changeIndex: number
+  ): boolean {
+    const track = parsed.tracks[padNum];
+    if (!track || !track.events || track.events.length === 0) return false;
+
+    let curTick = 0;
+    const annotated = track.events.map((ev, origIdx) => {
+      curTick += ev.delta;
+      return { ev: { ...ev }, absTick: curTick, origIdx };
+    });
+
+    const pcGroups: Array<{ tick: number; origIndices: number[] }> = [];
+    for (const item of annotated) {
+      if (item.ev.type === 'programChange') {
+        if (pcGroups.length > 0 && pcGroups[pcGroups.length - 1].tick === item.absTick) {
+          pcGroups[pcGroups.length - 1].origIndices.push(item.origIdx);
+        } else {
+          pcGroups.push({ tick: item.absTick, origIndices: [item.origIdx] });
+        }
+      }
+    }
+
+    // 至少保留 1 個初始音色切換點
+    if (pcGroups.length <= 1) return false;
+    if (changeIndex < 0 || changeIndex >= pcGroups.length) return false;
+
+    const targetGroup = pcGroups[changeIndex];
+    const targetTick = targetGroup.tick;
+    const firstTargetPcOrigIdx = targetGroup.origIndices[0];
+    const lastTargetPcOrigIdx = targetGroup.origIndices[targetGroup.origIndices.length - 1];
+    const prevPcOrigIdx = changeIndex > 0
+      ? pcGroups[changeIndex - 1].origIndices[pcGroups[changeIndex - 1].origIndices.length - 1]
+      : -1;
+
+    let lastNoteBeforeTargetIdx = prevPcOrigIdx;
+    for (const item of annotated) {
+      if (item.origIdx > prevPcOrigIdx && item.origIdx < firstTargetPcOrigIdx) {
+        if (item.ev.type === 'noteOn' && (item.ev.velocity ?? 0) > 0) {
+          lastNoteBeforeTargetIdx = item.origIdx;
+        }
+      }
+    }
+
+    const removeIndices = new Set<number>(targetGroup.origIndices);
+    for (const item of annotated) {
+      if (item.origIdx > lastNoteBeforeTargetIdx && item.origIdx <= lastTargetPcOrigIdx) {
+        if (item.ev.type === 'controlChange' && (item.ev.controller === 0 || item.ev.controller === 32)) {
+          removeIndices.add(item.origIdx);
+        }
+      }
+      if (item.absTick === targetTick && item.origIdx > lastTargetPcOrigIdx) {
+        if (item.ev.type === 'controlChange' && (item.ev.controller === 0 || item.ev.controller === 32)) {
+          removeIndices.add(item.origIdx);
+        }
+      }
+    }
+
+    const kept = annotated.filter(item => !removeIndices.has(item.origIdx));
+    let prevTick = 0;
+    track.events = kept.map(item => {
+      const delta = Math.max(0, item.absTick - prevTick);
+      prevTick = item.absTick;
+      item.ev.delta = delta;
+      return item.ev;
+    });
+
+    this.rebuildTrackRawChunk(track);
+    return true;
+  }
+
+  /**
    * 更新指定 Pad 音軌中特定音符的力度 (Velocity)、長度 (Duration Ticks)、起始位置 (Start Tick) 或音高 (Note Number)
    */
   public static updateNoteEvent(
@@ -1604,6 +2179,8 @@ export class YamahaPadModifier {
     this.rebuildTrackRawChunk(track);
     return true;
   }
+
+
 
   /**
    * 批次更新指定 Pad 音軌中多顆音符 (支援批次修改音高、力度、時值、起始位置)
@@ -2085,6 +2662,8 @@ export class YamahaPadModifier {
     return true;
   }
 
+
+
   /**
    * 清理並消除音軌中重複堆疊的 Note-On 與多餘的 Note-Off 事件，防止重疊幽靈音符
    * @returns boolean 是否進行了實質清理與重新計算
@@ -2290,6 +2869,8 @@ export class YamahaPadModifier {
     this.rebuildTrackRawChunk(track);
     return true;
   }
+
+
 
   /**
    * 複製指定 Pad 的特定小節音符至目標小節 (支援 1➔3、1➔5 等跳小節複製，自動擴展總小節數)

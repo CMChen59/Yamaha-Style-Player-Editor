@@ -200,6 +200,11 @@
   3. **前奏 / 間奏 / 尾奏雙樂器分段接力 Solo 自動入座鐵律**：在 [`MidiPartAssignMatrix.createAutoMappingPlan`](src/core/writer/midi-part-assign-matrix.ts) 中，當目標為 `Intro / Ending` 時，僅排除全曲唯一核心人聲主唱（`isPrimaryVocal`），並自動偵測「前半段主奏」與「前半段 0 音符、後半段進場接力主奏（≥10 音符）」之分段接力 Solo 軌（`isIntroEndingSolo`，需支援 `startBeat` 弱起偏移精確切分前後半段），依出場時間與實體旋律樂器優先權（吉他/管樂/弦樂優先於高八度鋼片琴鈴音疊音）自動排入 `Phrase 1` 與 `Phrase 2`（如《月亮代表我的心》間奏 Bar 37.3~45.3 前 4 節 `CH 7 高音弦樂` 接後 4 節 `CH 8 尼龍木吉他`）。
   4. **低音域借用樂器識別為 Bass 與 Rhythm 1 嚴禁塞入旋律樂器鐵律**：部分 MIDI 以 `JazzGuitar` 等音色彈奏低音貝斯線（音域 `C1~E2, pitchMax <= 50`），必須自動識別為 `Bass`；而 `Rhythm 1 (Ch 9)` 副打擊通道嚴禁在填空階段塞入非打擊樂之弦樂、吉他或管樂。
   5. **未上座第 9、10 軌透明遺珠清單與一鍵轉存 Pad（【任務 2-4F】）**：切片彈窗底部 `#ms-unassigned-box` 自動列出因 8 軌上限而未上座的發聲通道，提供一鍵 `[⇄ 替換入伴奏座位...]` 與 `[📥 轉存 Pad 1~4 ▾]`。
+- **Multi Pad 曲中換音色（Mid-Track Voice Switching）工程鐵律（【任務 4-1D】2026-12-24 實測驗收定案）**：
+  1. **操作流程鐵律（主樂器優先 ➔ 局部客串）**：建新 PAD 或編輯單音色 PAD 時，一律先以單一主樂器完成編輯；僅在需要在 4 個 Pad 槽位內塞入第 5 種以上客串樂器（如 `5004-1_Xmas_PAD.PAD` PAD 2 的 `Bar 1 U3 Upright 標頭 ➔ Bar 3 HeavenBell ➔ Bar 8 U3 Upright`）時，才透過「曲中音色時間軸」新增局部切換點（支援「從第 X 節起一路沿用」與「臨時客串區間、結束自動切回原樂器」兩種模式）。
+  2. **防誤覆蓋安全分流鐵律**：凡偵測到軌內含 2 種以上相異音色（`hasMidTrackVoiceChanges === true`），點擊 Pad 小卡音色鈕、頂部「當前編輯焦點」橫幅音色鈕或單軌鋼琴捲軸工具列音色鈕，**一律優先開啟「曲中音色時間軸清單」進行單段精準替換（`replacePadVoiceChangeAtIndex`）**，嚴禁直接呼叫覆蓋整軌 PC 的 `setPadMixing`，徹底杜絕誤洗客串樂器；同時「當前編輯焦點」與鋼琴捲軸必須依真實 `padTrack` 對應 `PAD 1~4`（不可用 `channel + 1` 誤顯 `PAD 8`）。
+  3. **二進位時序與休止空檔防護鐵律**：新增/替換/刪除曲中音色切換點時（`insertPadVoiceChange` / `replacePadVoiceChangeAtIndex` / `removePadVoiceChangeAtIndex`），必須嚴守 **`CC0 (MSB) ➔ CC32 (LSB) ➔ Program Change (PC)` 排在同 Tick 之 `NoteOn` 之前**，並維持 100% Delta-Time 守恆（音符 0 偏移）；刪除時強制保留最後 1 筆初始音色防呆；插入前自動檢查前方休止空檔（`checkVoiceSwitchRestGap`，建議 `≥ 0.25 拍`）防切前音尾音。
+  4. **雙音源播放排程與點選試聽連動鐵律**：`StyPlaybackEngine` 於 Song/PAD 模式完整排程曲中 `CC0 ➔ CC32 ➔ PC`（實體琴 Web MIDI 提前 `2ms` 發送，Web Audio 依每顆音符 `relTick` 即時切換 `ChordSynth` 模型，播放起點與 Loop 重播強制歸位初始音色）；在單軌鋼琴捲軸點選不同小節音符時，試聽（`previewNote(..., relTick)`）、工具列音色名稱與甜區提示同步跟隨該區段樂器切換，並在小節尺規繪製 `🔄` 切換旗幟與垂直虛線分隔線。
 
 ---
 

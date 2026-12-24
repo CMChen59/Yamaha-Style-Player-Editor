@@ -31,6 +31,21 @@ export interface PlaybackPitchBendEvent {
   value: number;            // 彎音數值 (0~16383, 8192 為正中無偏音)
 }
 
+/**
+ * 【任務 4-1D】曲中動態音色切換排程事件 (Bank Select MSB/LSB + Program Change)
+ */
+export interface PlaybackVoiceChangeEvent {
+  relTick: number;          // 相對於段落/區間起始的 Tick
+  channel: number;          // MIDI Channel (0~15)
+  sourceChannel?: number;   // 原始 MIDI 來源 Channel (0~15)
+  msb: number;              // CC 0 Bank Select MSB
+  lsb: number;              // CC 32 Bank Select LSB
+  pc: number;               // Program Change (0~127)
+  voiceName: string;        // 解析後音色名稱
+  category: string;         // 樂器分類（供 Web Audio 合成器動態切換模型）
+  voiceId?: string;         // 音色 ID（供 ChordSynth.setVoice 使用）
+}
+
 export interface PlaybackNoteEvent {
   relTick: number;          // 相對於段落起始的 Tick
   channel: number;          // 目的 MIDI Channel (標準 8~15，對應 Yamaha 8 大伴奏聲部)
@@ -80,9 +95,11 @@ export class StyPlaybackEngine {
   private rawSectionEvents: PlaybackNoteEvent[] = [];
   private rawSectionCCEvents: PlaybackCCEvent[] = [];
   private rawSectionPitchBendEvents: PlaybackPitchBendEvent[] = [];
+  private rawSectionVoiceChangeEvents: PlaybackVoiceChangeEvent[] = [];
   private sectionEvents: PlaybackNoteEvent[] = [];
   private sectionCCEvents: PlaybackCCEvent[] = [];
   private sectionPitchBendEvents: PlaybackPitchBendEvent[] = [];
+  private lastAppliedWebAudioVoiceKey: Map<number, string> = new Map();
   private currentSectionRawVoices: Record<number, { msb: number; lsb: number; pc: number }> = {};
   private totalSectionTicks: number = 0;
   private totalBars: number = 1;
@@ -231,6 +248,8 @@ export class StyPlaybackEngine {
     this.rawSectionEvents = [];
     this.rawSectionCCEvents = [];
     this.rawSectionPitchBendEvents = [];
+    this.rawSectionVoiceChangeEvents = [];
+    this.lastAppliedWebAudioVoiceKey.clear();
     this.sectionEvents = [];
     this.sectionCCEvents = [];
     this.sectionPitchBendEvents = [];
@@ -776,6 +795,8 @@ export class StyPlaybackEngine {
     rawPitchBendEvents.sort((a, b) => a.relTick - b.relTick);
     this.rawSectionPitchBendEvents = rawPitchBendEvents;
     this.sectionPitchBendEvents = this.filterActivePitchBendForChord(rawPitchBendEvents, this.auditionChord);
+    this.rawSectionVoiceChangeEvents = [];
+    this.lastAppliedWebAudioVoiceKey.clear();
 
     // 緩存當前段落原始音色快照 (供和弦動態切換時完整重算 CASM 音色)
     this.currentSectionRawVoices = {};
@@ -993,9 +1014,17 @@ export class StyPlaybackEngine {
     this.rawSectionEvents = rawNoteEvents;
     this.sectionEvents = [...rawNoteEvents];
 
-    // 4. 萃取 [startTick, endTick) 區間內的 16 通道 CC 與 PitchBend 事件
+    // 4. 萃取 [startTick, endTick) 區間內的 16 通道 CC、PitchBend 與曲中音色切換 (CC0/CC32/PC) 事件
     const rawCCEvents: PlaybackCCEvent[] = [];
     const rawPitchBendEvents: PlaybackPitchBendEvent[] = [];
+    const rawVoiceChangeEvents: PlaybackVoiceChangeEvent[] = [];
+    const runningMsb: Record<number, number> = {};
+    const runningLsb: Record<number, number> = {};
+    for (let ch = 0; ch <= 15; ch++) {
+      runningMsb[ch] = rawVoices[ch]?.msb ?? (ch === 9 ? 127 : 0);
+      runningLsb[ch] = rawVoices[ch]?.lsb ?? 0;
+    }
+
     for (const item of flatEvents) {
       if (item.absTick < startTick || item.absTick >= endTick) continue;
       const ev = item.ev;
@@ -1003,7 +1032,14 @@ export class StyPlaybackEngine {
       if (ch < 0 || ch > 15) continue;
 
       if (ev.type === 'controlChange' && ev.controller !== undefined && ev.value !== undefined) {
-        if (ev.controller === 0 || ev.controller === 32) continue;
+        if (ev.controller === 0) {
+          runningMsb[ch] = ev.value;
+          continue;
+        }
+        if (ev.controller === 32) {
+          runningLsb[ch] = ev.value;
+          continue;
+        }
         rawCCEvents.push({
           relTick: item.absTick - startTick,
           channel: ch,
@@ -1011,6 +1047,31 @@ export class StyPlaybackEngine {
           controller: ev.controller,
           value: ev.value,
         });
+      } else if (ev.type === 'programChange' && ev.program !== undefined) {
+        const relTick = item.absTick - startTick;
+        const msbVal = runningMsb[ch] ?? (ch === 9 ? 127 : 0);
+        const lsbVal = runningLsb[ch] ?? 0;
+        const resolved = resolveYamahaVoiceWithAlias(msbVal, lsbVal, ev.program);
+        const vcEvent: PlaybackVoiceChangeEvent = {
+          relTick,
+          channel: ch,
+          sourceChannel: ch,
+          msb: resolved.msb,
+          lsb: resolved.lsb,
+          pc: resolved.pc,
+          voiceName: resolved.voiceName,
+          category: resolved.voice?.category || this.inferCategoryByChannel(ch),
+          voiceId: resolved.voice?.id,
+        };
+        // 若同通道同 Tick 重複出現多個 PC，保留最後一個生效者
+        const existingIdx = rawVoiceChangeEvents.findIndex(
+          v => v.channel === ch && v.relTick === relTick
+        );
+        if (existingIdx >= 0) {
+          rawVoiceChangeEvents[existingIdx] = vcEvent;
+        } else {
+          rawVoiceChangeEvents.push(vcEvent);
+        }
       } else if (ev.type === 'pitchBend' && ev.value !== undefined) {
         rawPitchBendEvents.push({
           relTick: item.absTick - startTick,
@@ -1028,6 +1089,10 @@ export class StyPlaybackEngine {
     rawPitchBendEvents.sort((a, b) => a.relTick - b.relTick);
     this.rawSectionPitchBendEvents = rawPitchBendEvents;
     this.sectionPitchBendEvents = [...rawPitchBendEvents];
+
+    rawVoiceChangeEvents.sort((a, b) => a.relTick - b.relTick);
+    this.rawSectionVoiceChangeEvents = rawVoiceChangeEvents;
+    this.lastAppliedWebAudioVoiceKey.clear();
 
     // 5. 設定全 16 通道音色與混音器狀態
     this.partVoices.clear();
@@ -1598,14 +1663,39 @@ export class StyPlaybackEngine {
   /**
    * 即時單音試聽 (支援 Web Audio、PSR-SX920 Web MIDI 與雙模同步發聲)
    */
-  public previewNote(channel: number, note: number, velocity: number = 100, durMs: number = 250) {
+  public previewNote(channel: number, note: number, velocity: number = 100, durMs: number = 250, relTick?: number) {
+    // 【任務 4-1D】若傳入音符所在 relTick 且此通道有曲中換音色，先將音源切換至該區段對應樂器再發聲
+    let activeCategory = this.partVoices.get(channel)?.category;
+    if (
+      relTick !== undefined &&
+      this.isSongMode &&
+      !this.customVoiceOverrides.has(channel) &&
+      this.rawSectionVoiceChangeEvents.length > 0
+    ) {
+      const effVc = this.getEffectiveVoiceChangeAtTick(channel, relTick);
+      if (effVc) {
+        activeCategory = effVc.category;
+        const voiceKey = `${effVc.msb}-${effVc.lsb}-${effVc.pc}`;
+        if (this.lastAppliedWebAudioVoiceKey.get(channel) !== voiceKey) {
+          if (this.isMidiEnabled()) {
+            midiManager.sendVoiceChange(channel, { msb: effVc.msb, lsb: effVc.lsb, pc: effVc.pc });
+          }
+          const synth = this.chordSynths.get(channel);
+          if (synth) {
+            synth.setVoice({ category: effVc.category, id: effVc.voiceId, name: effVc.voiceName });
+          }
+          this.lastAppliedWebAudioVoiceKey.set(channel, voiceKey);
+        }
+      }
+    }
+
     if (this.isMidiEnabled()) {
       midiManager.sendNoteOn(channel, note, velocity);
       setTimeout(() => midiManager.sendNoteOff(channel, note), durMs);
     }
     if (this.isWebAudioEnabled()) {
       const isDrum = this.isChannelDrum(channel);
-      const isBass = (!this.isSongMode && channel === 10) || (this.isSongMode && this.partVoices.get(channel)?.category === 'Bass');
+      const isBass = (!this.isSongMode && channel === 10) || (this.isSongMode && activeCategory === 'Bass');
       if (isDrum) {
         drumSynth.playNote(note, velocity);
       } else if (isBass) {
@@ -1613,6 +1703,154 @@ export class StyPlaybackEngine {
       } else {
         const synth = this.chordSynths.get(channel);
         if (synth) synth.playNote(note, velocity, durMs);
+      }
+    }
+  }
+
+  /**
+   * 【任務 4-1D】取得當前段落/Song 模式已萃取的曲中音色切換排程清單
+   */
+  public getSectionVoiceChangeEvents(): PlaybackVoiceChangeEvent[] {
+    return this.rawSectionVoiceChangeEvents;
+  }
+
+  /**
+   * 【任務 4-1D】查詢指定通道在 relTick 當下應生效的曲中音色切換事件
+   */
+  public getEffectiveVoiceChangeAtTick(channel: number, relTick: number): PlaybackVoiceChangeEvent | null {
+    let effective: PlaybackVoiceChangeEvent | null = null;
+    for (const vc of this.rawSectionVoiceChangeEvents) {
+      if (vc.channel !== channel) continue;
+      if (vc.relTick <= relTick) {
+        effective = vc;
+      } else {
+        break;
+      }
+    }
+    return effective;
+  }
+
+  /**
+   * 【任務 4-1D】當記憶體中的 PAD/MIDI 音色切換點經單段替換後，即時刷新播放排程器的曲中音色事件
+   * （無需重新載入整個檔案，亦不影響當前混音/靜音狀態）
+   */
+  public refreshSongVoiceChanges(clearChannelOverride?: number): void {
+    if (!this.parsed || !this.isSongMode || !this.currentSection) return;
+    if (clearChannelOverride !== undefined) {
+      this.customVoiceOverrides.delete(clearChannelOverride);
+    }
+
+    const startTick = this.currentSection.startTick;
+    const endTick = this.currentSection.endTick ?? (startTick + this.totalSectionTicks);
+
+    interface FlatEv { absTick: number; ev: MidiEvent; }
+    const flatEvents: FlatEv[] = [];
+    for (const trk of this.parsed.tracks) {
+      let cur = 0;
+      for (const ev of trk.events) {
+        cur += ev.delta;
+        flatEvents.push({ absTick: cur, ev });
+      }
+    }
+    flatEvents.sort((a, b) => a.absTick - b.absTick);
+
+    const runningMsb: Record<number, number> = {};
+    const runningLsb: Record<number, number> = {};
+    for (let ch = 0; ch <= 15; ch++) {
+      runningMsb[ch] = ch === 9 ? 127 : 0;
+      runningLsb[ch] = 0;
+    }
+
+    for (const item of flatEvents) {
+      if (item.absTick >= startTick) break;
+      const ev = item.ev;
+      const ch = ev.channel;
+      if (ch !== undefined && ch >= 0 && ch <= 15 && ev.type === 'controlChange' && ev.value !== undefined) {
+        if (ev.controller === 0) runningMsb[ch] = ev.value;
+        else if (ev.controller === 32) runningLsb[ch] = ev.value;
+      }
+    }
+
+    const refreshed: PlaybackVoiceChangeEvent[] = [];
+    for (const item of flatEvents) {
+      if (item.absTick < startTick || item.absTick >= endTick) continue;
+      const ev = item.ev;
+      const ch = ev.channel ?? 0;
+      if (ch < 0 || ch > 15) continue;
+
+      if (ev.type === 'controlChange' && ev.value !== undefined) {
+        if (ev.controller === 0) runningMsb[ch] = ev.value;
+        else if (ev.controller === 32) runningLsb[ch] = ev.value;
+      } else if (ev.type === 'programChange' && ev.program !== undefined) {
+        const relTick = item.absTick - startTick;
+        const resolved = resolveYamahaVoiceWithAlias(runningMsb[ch] ?? 0, runningLsb[ch] ?? 0, ev.program);
+        const vcEvent: PlaybackVoiceChangeEvent = {
+          relTick,
+          channel: ch,
+          sourceChannel: ch,
+          msb: resolved.msb,
+          lsb: resolved.lsb,
+          pc: resolved.pc,
+          voiceName: resolved.voiceName,
+          category: resolved.voice?.category || this.inferCategoryByChannel(ch),
+          voiceId: resolved.voice?.id,
+        };
+        const existingIdx = refreshed.findIndex(v => v.channel === ch && v.relTick === relTick);
+        if (existingIdx >= 0) refreshed[existingIdx] = vcEvent;
+        else refreshed.push(vcEvent);
+      }
+    }
+
+    refreshed.sort((a, b) => a.relTick - b.relTick);
+    this.rawSectionVoiceChangeEvents = refreshed;
+    this.lastAppliedWebAudioVoiceKey.clear();
+
+    // 同步更新各通道的初始 partVoices（若該通道沒有手動覆寫）
+    for (let ch = 0; ch <= 15; ch++) {
+      if (this.customVoiceOverrides.has(ch)) continue;
+      const firstVc = refreshed.find(v => v.channel === ch);
+      if (firstVc) {
+        const panelCode = `${firstVc.msb}-${firstVc.lsb}-${firstVc.pc + 1}`;
+        this.partVoices.set(ch, {
+          channel: ch,
+          msb: firstVc.msb,
+          lsb: firstVc.lsb,
+          pc: firstVc.pc,
+          rawMsb: firstVc.msb,
+          rawLsb: firstVc.lsb,
+          rawPc: firstVc.pc,
+          isLegacyAlias: false,
+          panelCode,
+          formattedDisplayWithCode: `${firstVc.voiceName} [${panelCode}]`,
+          voiceName: firstVc.voiceName,
+          category: firstVc.category,
+        });
+      }
+    }
+  }
+
+  /**
+   * 【任務 4-1D】播放起始或循環重播時，將所有通道的 Web Audio 軟音源與實體琴音色歸位回初始音色
+   */
+  private resetPlaybackVoicesToInitial(midiTimestamp?: number): void {
+    this.lastAppliedWebAudioVoiceKey.clear();
+    const startCh = this.isSongMode ? 0 : 8;
+    for (let ch = startCh; ch <= 15; ch++) {
+      const info = this.partVoices.get(ch);
+      if (!info) continue;
+
+      const synth = this.chordSynths.get(ch);
+      if (synth) {
+        synth.setVoice({ category: info.category, name: info.voiceName });
+        this.lastAppliedWebAudioVoiceKey.set(ch, `${info.msb}-${info.lsb}-${info.pc}`);
+      }
+
+      // 若是循環重播 (傳入 midiTimestamp) 且啟用 MIDI，將有曲中換音色的通道送回初始音色
+      if (midiTimestamp !== undefined && this.isMidiEnabled() && !this.customVoiceOverrides.has(ch)) {
+        const hasMidTrackOnCh = this.rawSectionVoiceChangeEvents.some(vc => vc.channel === ch);
+        if (hasMidTrackOnCh) {
+          midiManager.sendVoiceChange(ch, { msb: info.msb, lsb: info.lsb, pc: info.pc }, false, midiTimestamp);
+        }
       }
     }
   }
@@ -1702,13 +1940,14 @@ export class StyPlaybackEngine {
       this.onPlayStateChangeCallback(true);
     }
 
-    // 初始化 Web Audio 軟體音源表情
+    // 初始化 Web Audio 軟體音源表情與初始音色歸位（防止前次曲中換音色殘留）
     const startCh = this.isSongMode ? 0 : 8;
     for (let ch = startCh; ch <= 15; ch++) {
       const initExpr = this.getInitialExpression(ch);
       const synth = this.chordSynths.get(ch);
       if (synth) synth.setExpression(initExpr);
     }
+    this.resetPlaybackVoicesToInitial();
 
     // 若啟用 MIDI 輸出 (midi 或 both)，初始化琴端聲部音色、音量、表情、空間效果與彎音歸中
     if (this.isMidiEnabled()) {
@@ -1738,10 +1977,12 @@ export class StyPlaybackEngine {
       // 如果超出當前段落長度
       if (currentAbsoluteTick >= this.totalSectionTicks) {
         if (this.isLooping) {
-          // 無縫循環：將起點平移一個段落長度，不產生任何時鐘抖動
+          // 無縫循環：將起點平移一個段落長度，不產生任何時鐘抖動，並歸位曲中切換過的通道音色
           const loopCount = Math.floor(currentAbsoluteTick / this.totalSectionTicks);
           this.playbackStartAudioTime += (this.totalSectionTicks * loopCount) / ticksPerSec;
           this.lastScheduledTick = -1;
+          const wrapDeltaMs = Math.max(0, (this.playbackStartAudioTime - nowAudioTime) * 1000);
+          this.resetPlaybackVoicesToInitial(Math.max(performance.now(), performance.now() + wrapDeltaMs - 2));
         } else {
           this.stop();
           if (this.onEndedCallback) {
@@ -1824,6 +2065,29 @@ export class StyPlaybackEngine {
         }
       }
 
+      // 1c. 【任務 4-1D】排程曲中音色切換事件 (CC0 -> CC32 -> PC)
+      // 嚴格在排程音符之前發送，並將實體琴 MIDI 時間戳記略微提前 2ms，確保 PSR-SX920 換完音色再觸發同拍 NoteOn
+      if (this.isSongMode && this.rawSectionVoiceChangeEvents.length > 0) {
+        for (const vcEvent of this.rawSectionVoiceChangeEvents) {
+          const evTick = vcEvent.relTick;
+          if (evTick > this.lastScheduledTick && evTick <= windowEndTick) {
+            if (this.customVoiceOverrides.has(vcEvent.channel)) continue;
+
+            if (this.isMidiEnabled()) {
+              const eventAudioTime = this.playbackStartAudioTime + (evTick / ticksPerSec);
+              const deltaMs = Math.max(0, (eventAudioTime - nowAudioTime) * 1000);
+              const midiTimestamp = Math.max(performance.now(), performance.now() + deltaMs - 2);
+              midiManager.sendVoiceChange(
+                vcEvent.channel,
+                { msb: vcEvent.msb, lsb: vcEvent.lsb, pc: vcEvent.pc },
+                false,
+                midiTimestamp
+              );
+            }
+          }
+        }
+      }
+
       // 2. 排程 [lastScheduledTick + 1, windowEndTick] 範圍內的音符
       this.activeChannelsInWindow.clear();
 
@@ -1880,6 +2144,21 @@ export class StyPlaybackEngine {
           }
 
           if (this.isWebAudioEnabled()) {
+            // 【任務 4-1D】Web Audio 軟音源於排程當下即時依該音符所處時間點切換音色模型，
+            // 確保同一個 150ms lookahead 視窗內「切換前」與「切換後」的音符各自使用正確樂器
+            if (this.isSongMode && !this.customVoiceOverrides.has(event.channel) && this.rawSectionVoiceChangeEvents.length > 0) {
+              const effVc = this.getEffectiveVoiceChangeAtTick(event.channel, evTick);
+              if (effVc) {
+                const voiceKey = `${effVc.msb}-${effVc.lsb}-${effVc.pc}`;
+                if (this.lastAppliedWebAudioVoiceKey.get(event.channel) !== voiceKey) {
+                  const synth = this.chordSynths.get(event.channel);
+                  if (synth) {
+                    synth.setVoice({ category: effVc.category, id: effVc.voiceId, name: effVc.voiceName });
+                  }
+                  this.lastAppliedWebAudioVoiceKey.set(event.channel, voiceKey);
+                }
+              }
+            }
             const effVol = this.getEffectiveChannelVolume(event.channel);
             const scaledVel = Math.round(event.velocity * (effVol / 127));
             if (scaledVel > 0) {
