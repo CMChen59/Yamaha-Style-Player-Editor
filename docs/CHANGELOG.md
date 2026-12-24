@@ -11,6 +11,7 @@
 | `fix-20261224-slice-vibrato` | 修正切片遺失顫音 / 表情 / 踏板（**待實機驗收**） |
 | `stage2-20261224-edit-safety` | 第二階段完成（清空 Pad 確認與復原、離開頁面提醒） |
 | `stage3-20261224-escape-names` | 第三階段完成（檔案內的名稱顯示前先跳脫） |
+| `stage4-20261224-docs` | 第四階段：清理清單與文件更正（未刪除任何檔案） |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -19,6 +20,18 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　第四階段：清理清單與文件更正
+
+**改了什麼**
+- `docs/清理清單.md`（新增）：沒用到的程式、腳本、樣本與過時文件，等勾選後才處理。
+- `README.md`：修正失效的文件連結、移除重複的啟動指令。
+- `docs/PROJECT_STATUS.md`：補上今天各項調整的狀態。
+- 沒有刪除或搬移任何檔案，也沒有改程式。
+
+**退回**：`git revert stage4-20261224-docs`
 
 ---
 
