@@ -24,6 +24,8 @@
 
 另有 `docs-20261224-vibrato-accepted`：顫音修正實機驗收通過，更新舊規則（只有文件變動，退回用 `git revert docs-20261224-vibrato-accepted`）。上表與下文中該項的「待實機驗收」以此為準。
 
+另有 `fix-20261224-sty-end-of-track` 與 `docs-20261224-sty-accepted`：「只含切入段落」、「清 CASM 名單」、「結束標記」三項已於 2026-12-24 實機驗收通過，以此為準。
+
 回到某個版本（開新分支，不會動到現有版本）：
 
 ```powershell
