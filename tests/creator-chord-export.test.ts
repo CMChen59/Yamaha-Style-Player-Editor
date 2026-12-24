@@ -9,8 +9,7 @@ import { YamahaPadModifier } from '../src/core/writer/pad-modifier';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import type { StyleNoteEvent } from '../src/core/models/style-types';
-import { YAMAHA_SX920_BASS_VOICES } from '../src/creator/bass-voices';
-import { YAMAHA_SX920_CHORD_VOICES } from '../src/creator/chord-voices';
+import { TEST_BASS_VOICE, TEST_CHORD_VOICES } from './helpers/voice-presets';
 
 describe('V2 Creator: 和弦伴奏捲軸 (Chord 1) 與 STY/PAD 二進位匯出驗證', () => {
   it('1. 能將鼓組、貝斯與 C 大調多音和弦 (Chord 1) 正確打包為合法的 Yamaha SFF2 .STY 伴奏風格 (含 Ch 12 Chord CASM)', () => {
@@ -82,8 +81,8 @@ describe('V2 Creator: 和弦伴奏捲軸 (Chord 1) 與 STY/PAD 二進位匯出�
       }
     }
 
-    const fingerBass = YAMAHA_SX920_BASS_VOICES[0];
-    const concertGrand = YAMAHA_SX920_CHORD_VOICES[0];
+    const fingerBass = TEST_BASS_VOICE;
+    const concertGrand = TEST_CHORD_VOICES[0];
 
     const parsed = YamahaStyleSynthesizer.createBlankStyle({
       styleName: 'TEST_DRUM_BASS_CHORD',
@@ -149,7 +148,7 @@ describe('V2 Creator: 和弦伴奏捲軸 (Chord 1) 與 STY/PAD 二進位匯出�
     const division = 96;
     const totalBars = 2;
 
-    const concertGrand = YAMAHA_SX920_CHORD_VOICES[0];
+    const concertGrand = TEST_CHORD_VOICES[0];
 
     const padProject = YamahaPadSynthesizer.createBlankProject({
       projectName: 'TEST_PAD_CHORD',
@@ -223,33 +222,32 @@ describe('V2 Creator: 和弦伴奏捲軸 (Chord 1) 與 STY/PAD 二進位匯出�
 
   it('3. 和弦合成器 (ChordSynth) 能正確響應音色切換，動態改變發聲樂器物理模型', async () => {
     const { chordSynth } = await import('../src/creator/chord-synth');
-    const { YAMAHA_SX920_CHORD_VOICES } = await import('../src/creator/chord-voices');
 
     // 初始預設鋼琴
     expect(chordSynth.getCategory()).toBe('Piano');
 
     // 切換至民謠吉他
-    const steelGuitar = YAMAHA_SX920_CHORD_VOICES.find(v => v.id === 'steel-guitar');
+    const steelGuitar = TEST_CHORD_VOICES.find(v => v.id === 'steel-guitar');
     expect(steelGuitar).toBeDefined();
     chordSynth.setVoice(steelGuitar!);
     expect(chordSynth.getCategory()).toBe('Guitar');
     expect(chordSynth.getVoiceId()).toBe('steel-guitar');
 
     // 切換至弦樂
-    const strings = YAMAHA_SX920_CHORD_VOICES.find(v => v.id === 'kino-strings');
+    const strings = TEST_CHORD_VOICES.find(v => v.id === 'kino-strings');
     expect(strings).toBeDefined();
     chordSynth.setVoice(strings!);
     expect(chordSynth.getCategory()).toBe('Strings');
     expect(chordSynth.getVoiceId()).toBe('kino-strings');
 
     // 切換至電鋼琴
-    const ep = YAMAHA_SX920_CHORD_VOICES.find(v => v.id === 'suitcase-ep');
+    const ep = TEST_CHORD_VOICES.find(v => v.id === 'suitcase-ep');
     expect(ep).toBeDefined();
     chordSynth.setVoice(ep!);
     expect(chordSynth.getCategory()).toBe('E.Piano');
 
     // 切換至銅管
-    const brass = YAMAHA_SX920_CHORD_VOICES.find(v => v.id === 'pop-brass');
+    const brass = TEST_CHORD_VOICES.find(v => v.id === 'pop-brass');
     expect(brass).toBeDefined();
     chordSynth.setVoice(brass!);
     expect(chordSynth.getCategory()).toBe('Brass');

@@ -4,30 +4,14 @@ import * as path from 'path';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaStyleSynthesizer } from '../src/core/writer/style-synthesizer';
 import { StyleRemixer, type StyleRemixOptions } from '../src/core/writer/style-remixer';
-import { MidiImporter } from '../src/core/writer/midi-importer';
-import { StyleImporter } from '../src/core/writer/style-importer';
 
 describe('Phase 3.3: StyleRemixer 跨 STY 聲部混搭重組精靈引擎', () => {
   const sampleStyPath = path.resolve(__dirname, '../public/samples/4006_SX900.T547.sty');
   const sampleStyBuffer = fs.readFileSync(sampleStyPath);
   const realSty = YamahaParser.parse(new Uint8Array(sampleStyBuffer), 'STY');
 
-  // 由 Demo MIDI 生成一個合成 Style 作為第二個來源
-  const demoBytes = MidiImporter.createDemoGrooveMidi();
-  const demoAnalysis = StyleImporter.analyzeForStyle(demoBytes, 'groove.mid');
-  const synthSty = StyleImporter.synthesizeStyleFromImport(demoAnalysis, {
-    projectName: 'Pop Groove',
-    bpm: 120,
-    targetSection: 'Main A',
-    startBar: 1,
-    endBar: 4,
-    partMappings: [
-      { partId: 'Rhythm2', sourceTrackIndex: 4 },
-      { partId: 'Bass', sourceTrackIndex: 3 },
-      { partId: 'Chord1', sourceTrackIndex: 1 },
-      { partId: 'Phrase1', sourceTrackIndex: 2 },
-    ],
-  });
+  // 第二個來源：由示範 MIDI 轉出的合成 Style (固定資料)
+  const synthSty = YamahaParser.parse(new Uint8Array(fs.readFileSync(path.resolve(__dirname, 'fixtures/pop-groove.sty'))), 'STY');
 
   it('能精確提取真實 STY 伴奏中的所有音樂段落與時間區間', () => {
     const sections = StyleRemixer.getMusicalSections(realSty);

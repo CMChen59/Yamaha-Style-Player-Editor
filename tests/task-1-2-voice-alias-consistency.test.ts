@@ -10,8 +10,6 @@ import {
   findYamahaVoice,
   searchYamahaVoices,
 } from '../src/core/data/yamaha-voices';
-import { YAMAHA_SX920_CHORD_VOICES } from '../src/creator/chord-voices';
-import { YAMAHA_SX920_BASS_VOICES } from '../src/creator/bass-voices';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { StyPlaybackEngine } from '../src/player/sty-playback-engine';
 import { midiManager } from '../src/core/audio/midi-manager';
@@ -123,28 +121,7 @@ describe('任務 1-2: PSR-SX920 原廠 2,395 種音色代碼與別名顯示零�
     spyCC.mockRestore();
   });
 
-  it('5. YAMAHA_SX920_CHORD_VOICES 與 YAMAHA_SX920_BASS_VOICES 全數 100% 精確對應官方 2,395 音色庫', () => {
-    for (const preset of YAMAHA_SX920_CHORD_VOICES) {
-      expect(preset.panelPc).toBe(preset.pc + 1);
-      const exact = YAMAHA_SX920_VOICES.find(
-        v => v.msb === preset.msb && v.lsb === preset.lsb && v.pc === preset.pc
-      );
-      expect(
-        exact,
-        `Chord preset ${preset.id} (${preset.msb}-${preset.lsb}-${preset.pc}) must exist as an exact entry in YAMAHA_SX920_VOICES`
-      ).toBeDefined();
-    }
-
-    for (const preset of YAMAHA_SX920_BASS_VOICES) {
-      expect(preset.panelPc).toBe(preset.pc + 1);
-      const found = findYamahaVoice(preset.msb, preset.lsb, preset.pc);
-      expect(found).toBeDefined();
-      // 低音提琴在原廠 Data List 歸類於 Strings
-      expect(found?.category).toBe(preset.id === 'contrabass' ? 'Strings' : 'Bass');
-    }
-  });
-
-  it('6. 全部 2,395 種音色之中文名稱與提示皆為純繁體中文或英文（零簡體字殘留）', () => {
+  it('5. 全部 2,395 種音色之中文名稱與提示皆為純繁體中文或英文（零簡體字殘留）', () => {
     const simplifiedRegex = /[乐电鸡个两组钟键梦声龙驰强闪轻转杆齐卫级缪扬苏兰阶蓝调弯数灵响欧类闭联队开边圆号师钮凯尔图内华丽紧张拨动银鲁摇摆铜渐叠拟诺脉宽长断国劲双纳竖门钢鸣闷扫谣层乌萨乡饱满独迟纯净弹节传体单线朴实艺术贝冲车库续综锯齿络础滤属怀旧带击软胀连迈缓频谱谐贵题镶热涌骑浑无语画气亚云钻兽军绝绿欢见兹变价复荡举讨厌点轮顺锐进运扩农玛雳机兴词极维润关厅赞诗阴间协奋营镲竞争区网远东飞荣黄离专优选业经质伞际阳这随发雾时戏肾风跃疯换携稳胶减伙创轨简尘枪叙码却]/;
 
     for (const v of YAMAHA_SX920_VOICES) {

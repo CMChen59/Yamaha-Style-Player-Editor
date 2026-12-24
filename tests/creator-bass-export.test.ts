@@ -9,7 +9,7 @@ import { YamahaPadModifier } from '../src/core/writer/pad-modifier';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import type { StyleNoteEvent } from '../src/core/models/style-types';
-import { YAMAHA_SX920_BASS_VOICES } from '../src/creator/bass-voices';
+import { TEST_BASS_VOICE } from './helpers/voice-presets';
 
 describe('V2 Creator: 貝斯鋼琴捲軸與 STY/PAD 二進位匯出驗證 (Phase 2)', () => {
   it('1. 能將鼓組與 C 大調貝斯音符正確打包為合法的 Yamaha SFF2 .STY 伴奏風格檔案 (含 Channel 10 Bass CASM)', () => {
@@ -66,7 +66,7 @@ describe('V2 Creator: 貝斯鋼琴捲軸與 STY/PAD 二進位匯出驗證 (Phase
       }
     }
 
-    const fingerBass = YAMAHA_SX920_BASS_VOICES[0]; // Finger Bass: PC 33, Bank 0-112, panel PC 34
+    const fingerBass = TEST_BASS_VOICE; // Finger Bass: PC 33, Bank 0-112, panel PC 34
 
     const parsed = YamahaStyleSynthesizer.createBlankStyle({
       styleName: 'TEST_DRUM_BASS',

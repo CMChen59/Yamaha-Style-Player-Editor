@@ -1,8 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { DrumStepGrid, getStandardDefaultDrumVoices } from '../src/creator/drum-step-grid';
-import * as fs from 'fs';
-import * as path from 'path';
-import { StyLoader } from '../src/creator/sty-loader';
 
 describe('DrumStepGrid: 打擊樂器未使用的空白樂器行隱藏與智慧緊湊模式驗證', () => {
   const originalDoc = (global as any).document;
@@ -96,39 +93,5 @@ describe('DrumStepGrid: 打擊樂器未使用的空白樂器行隱藏與智慧�
     // 再次切換回緊湊模式
     drumGrid.toggleCompactMode();
     expect(drumGrid.getIsCompactMode()).toBe(true);
-  });
-
-  it('4. 驗證 1024_容易受傷的女人.sty 載入後，各段落切換時僅展現該段落真正使用的打擊樂器', () => {
-    const rPath = path.resolve(__dirname, '../public/samples/1024_容易受傷的女人.sty');
-    if (!fs.existsSync(rPath)) return;
-
-    const rBuf = fs.readFileSync(rPath);
-    const result = StyLoader.loadFromBytes(new Uint8Array(rBuf), '1024_容易受傷的女人.sty');
-
-    const container = document.createElement('div') as any;
-    const drumGrid = new DrumStepGrid(container, 4);
-
-    // 測試 Main A
-    const mainA = result.sections.get('Main A')!;
-    drumGrid.setPatternData(mainA.drumPattern);
-
-    // 計算 Main A 真正有音符的樂器數量
-    let mainAActiveNotesCount = 0;
-    mainA.drumPattern.forEach(steps => {
-      if (steps.some(Boolean)) mainAActiveNotesCount++;
-    });
-
-    // 驗證 Main A 有音符的樂器有被載入
-    expect(mainAActiveNotesCount).toBeGreaterThan(0);
-
-    // 測試 Intro B
-    const introB = result.sections.get('Intro B')!;
-    drumGrid.setPatternData(introB.drumPattern);
-
-    let introBActiveNotesCount = 0;
-    introB.drumPattern.forEach(steps => {
-      if (steps.some(Boolean)) introBActiveNotesCount++;
-    });
-    expect(introBActiveNotesCount).toBeGreaterThan(0);
   });
 });

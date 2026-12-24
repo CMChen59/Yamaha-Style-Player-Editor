@@ -12,6 +12,7 @@
 | `stage2-20261224-edit-safety` | 第二階段完成（清空 Pad 確認與復原、離開頁面提醒） |
 | `stage3-20261224-escape-names` | 第三階段完成（檔案內的名稱顯示前先跳脫） |
 | `stage4-20261224-docs` | 第四階段：清理清單與文件更正（未刪除任何檔案） |
+| `stage5-20261224-cleanup` | 依清理清單移除舊程式、整理文件 |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -20,6 +21,22 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　依清理清單移除舊程式
+
+**改了什麼**
+- 刪除網頁沒用到的 14 個程式檔（舊版創作器、舊版匯入與拼裝）與 `scratch/`。`src/creator/` 裡播放器在用的合成器與鼓組保留。
+- 只測舊程式的測試檔刪除；碰到使用中程式的測試改寫保留（新增 `tests/fixtures/pop-groove.sty`、`tests/helpers/voice-presets.ts`）。
+- `package.json` 移除指向不存在檔案的 `build:voices`。
+- 3 份過時文件移到 `docs/archive/`；`GEMINI.md` 拿掉兩處已不存在檔案的敘述。
+- 保留：OTS 編輯程式、所有樣本檔。
+
+**驗證**
+- 型別檢查與建置通過；測試 563 通過、4 略過（先前 648，減少的是舊程式的測試）。
+
+**退回**：`git revert stage5-20261224-cleanup`
 
 ---
 
