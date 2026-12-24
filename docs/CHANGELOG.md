@@ -14,6 +14,7 @@
 | `stage4-20261224-docs` | 第四階段：清理清單與文件更正（未刪除任何檔案） |
 | `stage5-20261224-cleanup` | 依清理清單移除舊程式、整理文件 |
 | `fix-20261224-dist-samples` | 修正打包版兩個示範 PAD 按鈕找不到檔案 |
+| `docs-20261224-claude-md` | 新增 `CLAUDE.md`，讓其他電腦的新對話讀得到進度與工作方式 |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -22,6 +23,15 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　新增 CLAUDE.md
+
+**改了什麼**
+- `CLAUDE.md`（新增）：列出開工要讀的文件、和使用者約定的工作方式、尚待實機驗收的事項。只有文件變動。
+
+**退回**：`git revert docs-20261224-claude-md`
 
 ---
 
