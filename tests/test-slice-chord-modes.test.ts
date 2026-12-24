@@ -5,9 +5,10 @@ import { MidiSongAnalyzer } from '../src/core/parser/midi-song-analyzer';
 import { MidiSliceAssembler } from '../src/core/writer/midi-slice-assembler';
 import { MidiPartAssignMatrix } from '../src/core/writer/midi-part-assign-matrix';
 import { CasmModifier } from '../src/core/writer/casm-modifier';
+import { findFile } from './helpers/files';
 
 describe('三合一基準和弦模式 (CM7大調 / Cm小調 / 原曲直通) 整合測試', () => {
-  const file4006 = 'D:/Keyboard/節奏檔/雲中月圓/4006_SX900.T547.sty';
+  const file4006 = findFile('D:/Keyboard/節奏檔/雲中月圓/4006_SX900.T547.sty', 'samples/4006_SX900.T547.sty');
 
   it('測試 1: Cm 小調基準模式 (CM_MINOR) - SFF2 原廠標準', () => {
     if (!fs.existsSync(file4006)) return;

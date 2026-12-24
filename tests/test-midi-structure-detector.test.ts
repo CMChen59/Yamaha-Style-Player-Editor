@@ -4,6 +4,7 @@ import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { MidiSongAnalyzer } from '../src/core/parser/midi-song-analyzer';
 import { MidiStructureDetector } from '../src/core/parser/midi-structure-detector';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
+import { findFile, hasFiles } from './helpers/files';
 
 describe('MidiStructureDetector - 樂曲前奏、間奏、尾奏三大直通段落自動辨識與組裝', () => {
   it('1. 精確偵測《容易受傷的女人.mid》之前奏 (Intro A)、間奏 (Intro B)、尾奏 (Ending A)', () => {
@@ -44,8 +45,8 @@ describe('MidiStructureDetector - 樂曲前奏、間奏、尾奏三大直通段�
     expect(ending!.recommendedChordMode).toBe('ORIGINAL_PASS_THROUGH');
   });
 
-  it('2. 精確偵測《月亮代表我的心.mid》之三大直通段落', () => {
-    const p = 'D:/Keyboard/MIDI/月亮代表我的心.mid';
+  it.skipIf(!hasFiles(findFile('D:/Keyboard/MIDI/月亮代表我的心.mid', 'MIDI/月亮代表我的心.mid')))('2. 精確偵測《月亮代表我的心.mid》之三大直通段落', () => {
+    const p = findFile('D:/Keyboard/MIDI/月亮代表我的心.mid', 'MIDI/月亮代表我的心.mid');
     if (!fs.existsSync(p)) return;
 
     const buf = new Uint8Array(fs.readFileSync(p));

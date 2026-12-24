@@ -3,6 +3,7 @@ import fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { YamahaPadModifier } from '../src/core/writer/pad-modifier';
+import { outputPath, findFile } from './helpers/files';
 
 function mapAmNoteToCTemplateMinor(noteNumber: number, m7Compensation: number = 0): number {
   const octave = Math.floor(noteNumber / 12);
@@ -33,7 +34,7 @@ function mapAmNoteToCTemplateMinor(noteNumber: number, m7Compensation: number = 
 
 describe('Generate Measure 7 Comparison Multi Pad', () => {
   it('creates test file with variations in Measure 7', () => {
-    const raw = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD');
+    const raw = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD', 'samples/2010-1_PAD.PAD'));
 
     // Create 4 variations in Pad 1..4:
     // Pad 1: Measure 7 with Standard mapping (B5 / A5)
@@ -108,7 +109,7 @@ describe('Generate Measure 7 Comparison Multi Pad', () => {
     YamahaPadModifier.rebuildTrackRawChunk(p.tracks[0]);
 
     const outBytes = YamahaWriter.write(p);
-    const outPath = 'samples/2010_Intro_Measure7_CompTest.PAD';
+    const outPath = outputPath('2010_Intro_Measure7_CompTest.PAD');
     fs.writeFileSync(outPath, Buffer.from(outBytes));
     console.log('Successfully saved', outPath);
 

@@ -1,10 +1,11 @@
 import { describe, it } from 'vitest';
 import fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
+import { findFile } from './helpers/files';
 
 describe('Map 2010-1 tracks to C template', () => {
   it('inspects notes across all 4 tracks', () => {
-    const raw = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD');
+    const raw = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD', 'samples/2010-1_PAD.PAD'));
     const p = YamahaParser.parse(raw, 'PAD');
 
     for (let trk = 1; trk <= 4; trk++) {

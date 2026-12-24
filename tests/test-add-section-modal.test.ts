@@ -12,6 +12,9 @@ import { AddSectionModal, type AddSectionConfig } from '../src/player/add-sectio
 // Lightweight Mock DOM for AddSectionModal Unit Testing in Node environment
 // ============================================================================
 class MockElement {
+  public attributes: Record<string, string> = {};
+  public setAttribute(name: string, value: string) { this.attributes[name] = value; }
+  public getAttribute(name: string): string | null { return this.attributes[name] ?? null; }
   public tagName: string;
   public id: string = '';
   public className: string = '';

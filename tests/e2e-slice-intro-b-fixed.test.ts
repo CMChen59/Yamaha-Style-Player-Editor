@@ -4,10 +4,11 @@ import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { MidiSongAnalyzer } from '../src/core/parser/midi-song-analyzer';
 import { MidiSliceAssembler } from '../src/core/writer/midi-slice-assembler';
 import { MidiPartAssignMatrix } from '../src/core/writer/midi-part-assign-matrix';
+import { findFile } from './helpers/files';
 
 describe('End-to-End slice Intro B verification', () => {
   it('slices Bars 26~33 of 容易受伤的女人.mid into Intro B and verifies ghost CC11 elimination', () => {
-    const midiPath = 'C:/Users/CM/.gemini/antigravity/brain/efa7139d-39ef-488e-b2d4-677174e8485e/.user_uploaded/media_1795267226707_f0b6a50c.mid';
+    const midiPath = findFile('C:/Users/CM/.gemini/antigravity/brain/efa7139d-39ef-488e-b2d4-677174e8485e/.user_uploaded/media_1795267226707_f0b6a50c.mid', '容易受伤的女人.mid');
     const parsedMidi = YamahaParser.parse(new Uint8Array(fs.readFileSync(midiPath)));
     const analysis = MidiSongAnalyzer.analyze(parsedMidi, '容易受伤的女人.mid');
 

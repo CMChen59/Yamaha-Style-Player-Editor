@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { MidiSongAnalyzer } from '../src/core/parser/midi-song-analyzer';
+import { findFile, hasFiles } from './helpers/files';
 
 describe('MidiStructureDetector Prototype Verification', () => {
   it('detects vocal gaps and intro/interlude/ending in 容易受伤的女人.mid', () => {
@@ -73,8 +74,8 @@ describe('MidiStructureDetector Prototype Verification', () => {
     expect(ana.totalBars - lastVocalBar).toBeGreaterThanOrEqual(4);
   });
 
-  it('detects vocal gaps and intro/interlude/ending in 月亮代表我的心.mid', () => {
-    const p = 'D:/Keyboard/MIDI/月亮代表我的心.mid';
+  it.skipIf(!hasFiles(findFile('D:/Keyboard/MIDI/月亮代表我的心.mid', 'MIDI/月亮代表我的心.mid')))('detects vocal gaps and intro/interlude/ending in 月亮代表我的心.mid', () => {
+    const p = findFile('D:/Keyboard/MIDI/月亮代表我的心.mid', 'MIDI/月亮代表我的心.mid');
     if (!fs.existsSync(p)) return;
     const buf = new Uint8Array(fs.readFileSync(p));
     const parsed = YamahaParser.parse(buf, 'MID');

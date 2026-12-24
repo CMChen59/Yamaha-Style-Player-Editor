@@ -3,6 +3,9 @@ import { SingleTrackEditor } from '../src/player/single-track-editor';
 import type { PlaybackNoteEvent } from '../src/player/sty-playback-engine';
 
 class MockElement {
+  public attributes: Record<string, string> = {};
+  public setAttribute(name: string, value: string) { this.attributes[name] = value; }
+  public getAttribute(name: string): string | null { return this.attributes[name] ?? null; }
   public tagName: string;
   public id: string = '';
   public className: string = '';
@@ -169,7 +172,7 @@ describe('Tier 1-3: 單軌聚焦工作台 Undo / Redo (歷史復原與重做)', 
       public createBiquadFilter() {
         return {
           type: 'lowpass',
-          frequency: { setValueAtTime: () => {} },
+          frequency: { setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} },
           Q: { setValueAtTime: () => {} },
           connect: () => {},
         };

@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaStyleModifier } from '../src/core/writer/style-modifier';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
+import { outputPath } from './helpers/files';
 
 describe('Sanitize All Sections Event Order & Ghost Controllers for 1122-08', () => {
   it('cleans 1122-07 and verifies event order and ghost CC11 removal', () => {
@@ -14,7 +15,7 @@ describe('Sanitize All Sections Event Order & Ghost Controllers for 1122-08', ()
 
     // Save cleaned file
     const outBytes = YamahaWriter.write(parsed);
-    fs.writeFileSync('tests/1122-08-clean.sty', outBytes);
+    fs.writeFileSync(outputPath('1122-08-clean.sty'), outBytes);
 
     const reParsed = YamahaParser.parse(outBytes, 'STY');
     const sections = ['Main A', 'Main B', 'Main C', 'Main D', 'Intro A', 'Intro B', 'Ending A'];

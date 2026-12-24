@@ -4,6 +4,7 @@ import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { YamahaPadModifier } from '../src/core/writer/pad-modifier';
 import type { MidiEvent } from '../src/core/models/types';
+import { outputPath } from './helpers/files';
 
 describe('Golden Template STY Export', () => {
   it('modifies fixed_伤心酒店 Style.sty with user notes and keeps 100% Yamaha integrity', () => {
@@ -156,7 +157,7 @@ describe('Golden Template STY Export', () => {
     expect(result.totalNotes).toBeGreaterThan(100);
 
     console.log(`Generated template-based style size: ${result.fileSize} bytes, total notes: ${result.totalNotes}`);
-    fs.writeFileSync('public/samples/template_export_test.sty', Buffer.from(result.bytes));
+    fs.writeFileSync(outputPath('template_export_test.sty'), Buffer.from(result.bytes));
     console.log('Saved to public/samples/template_export_test.sty');
   });
 });

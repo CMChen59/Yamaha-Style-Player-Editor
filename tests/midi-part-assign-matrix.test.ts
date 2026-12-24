@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { MidiPartAssignMatrix, type YamahaPartType } from '../src/core/writer/midi-part-assign-matrix';
 import type { MidiSongAnalysis, MidiChannelAnalysis } from '../src/core/parser/midi-song-analyzer';
+import { outputPath, hasFiles } from './helpers/files';
 
 describe('MidiPartAssignMatrix - 聲部智慧映射與主旋律排除演算法測試', () => {
 
@@ -426,7 +427,7 @@ describe('MidiPartAssignMatrix - 聲部智慧映射與主旋律排除演算法�
     expect(mainPlan.assignments.find(a => a.sourceChannel === 2)!.isExcluded).toBe(true);
   });
 
-  it('5. 實戰驗證《月亮代表我的心.mid》：自動識別低音域吉他 (CH 2 C1~E2) 為 Bass、不將弦樂誤塞入 Rhythm 1 鼓組，且未上座之 CH 8 尼龍吉他進入 2-4F 遺珠清單', async () => {
+  it.skipIf(!hasFiles('MIDI/月亮代表我的心.mid'))('5. 實戰驗證《月亮代表我的心.mid》：自動識別低音域吉他 (CH 2 C1~E2) 為 Bass、不將弦樂誤塞入 Rhythm 1 鼓組，且未上座之 CH 8 尼龍吉他進入 2-4F 遺珠清單', async () => {
     const fs = await import('fs');
     if (!fs.existsSync('MIDI/月亮代表我的心.mid')) return;
     const { YamahaParser } = await import('../src/core/parser/yamaha-parser');
@@ -455,7 +456,7 @@ describe('MidiPartAssignMatrix - 聲部智慧映射與主旋律排除演算法�
     expect(ch8.targetPart).toBeNull();
   });
 
-  it('6. 切片組裝至 STY 時必須將來源 MIDI 的速度 (如《月亮代表我的心》78 BPM) 同步寫入 Track 0 Meta 0x51 與 styleParsed.bpm', async () => {
+  it.skipIf(!hasFiles('MIDI/月亮代表我的心.mid'))('6. 切片組裝至 STY 時必須將來源 MIDI 的速度 (如《月亮代表我的心》78 BPM) 同步寫入 Track 0 Meta 0x51 與 styleParsed.bpm', async () => {
     const fs = await import('fs');
     if (!fs.existsSync('MIDI/月亮代表我的心.mid')) return;
     const { YamahaParser } = await import('../src/core/parser/yamaha-parser');
@@ -556,7 +557,7 @@ describe('MidiPartAssignMatrix - 聲部智慧映射與主旋律排除演算法�
       workingSty = r.styleParsed;
     }
     const finalStyBytes = YamahaWriter.write(workingSty!);
-    fs.writeFileSync('MIDI/月亮代表我的心_自動切片驗收.sty', finalStyBytes);
+    fs.writeFileSync(outputPath('月亮代表我的心_自動切片驗收.sty'), finalStyBytes);
     const verifySty = YamahaParser.parse(new Uint8Array(fs.readFileSync('MIDI/月亮代表我的心_自動切片驗收.sty')), 'STY');
     expect(verifySty.bpm).toBe(78);
 
@@ -582,7 +583,7 @@ describe('MidiPartAssignMatrix - 聲部智慧映射與主旋律排除演算法�
         startBar: 37, endBar: 44, startBeat: 3, endBeat: 3, customPadName: 'Strings Interlude',
         autoBoostVolume: true, autoFitSweetSpot: true, normalizeToCM7: false,
       });
-      fs.writeFileSync('MIDI/月亮代表我的心_過門插音.PAD', YamahaWriter.write(padParsed));
+      fs.writeFileSync(outputPath('月亮代表我的心_過門插音.PAD'), YamahaWriter.write(padParsed));
       const verifyPad = YamahaParser.parse(new Uint8Array(fs.readFileSync('MIDI/月亮代表我的心_過門插音.PAD')), 'PAD');
       expect(verifyPad.bpm).toBe(78);
     }

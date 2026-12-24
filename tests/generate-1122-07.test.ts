@@ -4,6 +4,7 @@ import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { YamahaPadModifier } from '../src/core/writer/pad-modifier';
 import { CasmModifier } from '../src/core/writer/casm-modifier';
+import { outputPath } from './helpers/files';
 
 describe('Generate 1122-07.sty: Clean Intro B and Ending A Boundary Bleeds, Cymbal Bleed & Ghost CC11', () => {
   it('cleans Intro B and Ending A and exports 1122-07-clean.sty', () => {
@@ -92,11 +93,11 @@ describe('Generate 1122-07.sty: Clean Intro B and Ending A Boundary Bleeds, Cymb
 
     // Export 1122-07-clean.sty
     const exportedBytes = YamahaWriter.write(parsed);
-    fs.writeFileSync('tests/1122-07-clean.sty', exportedBytes);
+    fs.writeFileSync(outputPath('1122-07-clean.sty'), exportedBytes);
     console.log(`Exported tests/1122-07-clean.sty (${exportedBytes.length} bytes)`);
 
     // Verify 1122-07-clean.sty
-    const verifyParsed = YamahaParser.parse(new Uint8Array(fs.readFileSync('tests/1122-07-clean.sty')), 'STY');
+    const verifyParsed = YamahaParser.parse(new Uint8Array(fs.readFileSync(outputPath('1122-07-clean.sty'))), 'STY');
     const vIntroB = verifyParsed.sections.find(s => s.name === 'Intro B')!;
     const vEndingA = verifyParsed.sections.find(s => s.name === 'Ending A')!;
 

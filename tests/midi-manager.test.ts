@@ -132,8 +132,8 @@ describe('Phase 2.2-F: Web MIDI 實體琴硬體直連與發聲 (MidiManager Veri
     const success = midiManager.panicAllChannels();
     expect(success).toBe(true);
 
-    // 16 個通道各 3 筆指令 (All Sound Off, All Notes Off, Damper Off) = 48 筆
-    expect(sentMessages.length).toBe(48);
+    // 16 個通道各 4 筆指令 (All Sound Off, All Notes Off, Damper Off, PitchBend 歸中) = 64 筆
+    expect(sentMessages.length).toBe(64);
 
     // 抽驗 Channel 1 (0xB0) 與 Channel 10 (0xB9)
     const ch0Msgs = sentMessages.filter(m => (m.data as number[])[0] === 0xB0);
@@ -157,8 +157,8 @@ describe('Phase 2.2-F: Web MIDI 實體琴硬體直連與發聲 (MidiManager Veri
     sentMessages = [];
     midiManager.panicAllChannels();
 
-    // 應該先有 2 筆 Note-Off (0x80)，再加上 48 筆 CC 控制訊息 = 50 筆
-    expect(sentMessages.length).toBe(50);
+    // 應該先有 2 筆 Note-Off (0x80)，再加上 64 筆控制訊息 = 66 筆
+    expect(sentMessages.length).toBe(66);
     expect(sentMessages[0].data).toEqual([0x80, 60, 0]);
     expect(sentMessages[1].data).toEqual([0x80, 64, 0]);
   });

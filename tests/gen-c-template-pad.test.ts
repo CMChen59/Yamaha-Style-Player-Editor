@@ -3,6 +3,7 @@ import fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { YamahaPadModifier } from '../src/core/writer/pad-modifier';
+import { outputPath, findFile } from './helpers/files';
 
 function mapAmNoteToCTemplateMinor(noteNumber: number): number {
   const octave = Math.floor(noteNumber / 12);
@@ -48,7 +49,7 @@ function mapAmNoteToCTemplateMinor(noteNumber: number): number {
 
 describe('Generate corrected Minor C-template Multi Pad', () => {
   it('converts 2010-1_PAD.PAD with accurate minor scale mapping', () => {
-    const raw = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD');
+    const raw = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD', 'samples/2010-1_PAD.PAD'));
     const p = YamahaParser.parse(raw, 'PAD');
 
     // Strip ALL non-ASCII text from Track 0
@@ -87,7 +88,7 @@ describe('Generate corrected Minor C-template Multi Pad', () => {
     const outBytes = YamahaWriter.write(p);
 
     // Save to workspace samples/
-    const outPath = 'samples/2010_Intro_CM_Minor_Fixed.PAD';
+    const outPath = outputPath('2010_Intro_CM_Minor_Fixed.PAD');
     fs.writeFileSync(outPath, Buffer.from(outBytes));
     console.log('Successfully saved', outPath, 'size:', outBytes.byteLength);
 

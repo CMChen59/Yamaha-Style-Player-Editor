@@ -2,6 +2,7 @@ import { describe, it } from 'vitest';
 import * as fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { CasmModifier } from '../src/core/writer/casm-modifier';
+import { outputPath } from './helpers/files';
 
 describe('Deep inspection of Main C in 1122-05 vs Yamaha Official', () => {
   it('inspects Main C notes, controllers, CASM in both files', () => {
@@ -238,7 +239,7 @@ describe('Deep inspection of Main C in 1122-05 vs Yamaha Official', () => {
       }
     });
 
-    fs.writeFileSync('tests/main-c-bar1-2-comp.txt', compLines.join('\n'));
+    fs.writeFileSync(outputPath('main-c-bar1-2-comp.txt'), compLines.join('\n'));
 
     console.log('\n=== NOTE EVENTS IN BAR 1 OF MAIN C IN 1122-05 (rel 0 ~ 7680) ===');
     dumpSectionNotes(parsed05, sec05, 1);

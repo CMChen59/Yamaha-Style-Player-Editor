@@ -4,14 +4,15 @@ import * as path from 'path';
 import { MidiImporter } from '../src/core/writer/midi-importer';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
+import { outputPath } from './helpers/files';
 
 describe('Phase 2.3: MidiImporter 外部標準 MIDI 剖析與切片分配引擎', () => {
-  it('能建立標準 4 軌示範 MIDI 二進位檔案並寫入 public/samples/demo_groove.mid', () => {
+  it('能建立標準 4 軌示範 MIDI 二進位檔案並寫入暫存資料夾', () => {
     const demoBytes = MidiImporter.createDemoGrooveMidi();
     expect(demoBytes).toBeInstanceOf(Uint8Array);
     expect(demoBytes.length).toBeGreaterThan(500);
 
-    const targetPath = path.resolve(__dirname, '../public/samples/demo_groove.mid');
+    const targetPath = outputPath('demo_groove.mid');
     fs.writeFileSync(targetPath, Buffer.from(demoBytes));
     expect(fs.existsSync(targetPath)).toBe(true);
 

@@ -1,11 +1,12 @@
 import { describe, it } from 'vitest';
 import fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
+import { findFile } from './helpers/files';
 
 describe('Inspect Am and Em pads', () => {
   it('compares notes between Am and Em pads', () => {
-    const amRaw = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010_空港_Intro_Am調.PAD');
-    const emRaw = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010_空港_Intro_Em原調.PAD');
+    const amRaw = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010_空港_Intro_Am調.PAD', 'samples/2010_空港_Intro_Am調.PAD'));
+    const emRaw = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010_空港_Intro_Em原調.PAD', 'samples/2010_空港_Intro_Em原調.PAD'));
     const am = YamahaParser.parse(amRaw, 'PAD');
     const em = YamahaParser.parse(emRaw, 'PAD');
 

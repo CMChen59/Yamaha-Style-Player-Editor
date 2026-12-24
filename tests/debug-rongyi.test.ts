@@ -3,9 +3,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { styPlaybackEngine } from '../src/player/sty-playback-engine';
+import { hasFiles } from './helpers/files';
 
 describe('Debug 容易受傷的女人.sty', () => {
-  it('inspects parts, voices, volumes, and CASM', () => {
+  it.skipIf(!hasFiles('D:/Downloads/Yamaha/容易受傷的女人.sty'))('inspects parts, voices, volumes, and CASM', () => {
     const files = [
       'D:/Downloads/Yamaha/容易受傷的女人.sty',
       'D:/Downloads/Yamaha/容易受傷的女人-A.sty',

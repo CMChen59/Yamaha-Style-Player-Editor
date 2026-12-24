@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { styPlaybackEngine } from '../src/player/sty-playback-engine';
+import { findFile } from './helpers/files';
 
 describe('Yamaha Style fn: Marker and Section Length Regression Test', () => {
   it('correctly parses 4006_SX900 style without creating zero-length sections from fn: tags', () => {
-    const f = 'D:/Keyboard/節奏檔/雲中月圓/4006_SX900.T547.sty';
+    const f = findFile('D:/Keyboard/節奏檔/雲中月圓/4006_SX900.T547.sty', 'samples/4006_SX900.T547.sty');
     if (!fs.existsSync(f)) return;
 
     const buf = fs.readFileSync(f);

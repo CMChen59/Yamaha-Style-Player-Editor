@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import { YamahaTemplateStyleSynthesizer } from '../src/core/writer/template-style-synthesizer';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
+import { outputPath } from './helpers/files';
 
 describe('YamahaTemplateStyleSynthesizer', () => {
   it('synthesizes a perfect SX920 style file from golden template', () => {
@@ -101,7 +102,7 @@ describe('YamahaTemplateStyleSynthesizer', () => {
     expect(totalNotes).toBeGreaterThan(100);
 
     // Save sample to disk
-    fs.writeFileSync('public/samples/SX920_Golden_Template.sty', Buffer.from(bytes));
+    fs.writeFileSync(outputPath('SX920_Golden_Template.sty'), Buffer.from(bytes));
   });
 
   it('correctly handles 8-step (1/8 note) resolution without 2x compression or blank bars across all 4 bars', () => {

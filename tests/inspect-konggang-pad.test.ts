@@ -1,13 +1,14 @@
 import { describe, it } from 'vitest';
 import fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
+import { findFile, hasFiles } from './helpers/files';
 
 describe('Deep inspection of Balloon.S910.pad vs 2010-1_PAD.PAD', () => {
-  it('analyzes tracks and notes', () => {
-    const bRaw = fs.readFileSync('D:/Keyboard/節奏檔/空港/Balloon.S910.pad');
+  it.skipIf(!hasFiles(findFile('D:/Keyboard/節奏檔/空港/Balloon.S910.pad', 'samples/Balloon.S910.pad')))('analyzes tracks and notes', () => {
+    const bRaw = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/Balloon.S910.pad', 'samples/Balloon.S910.pad'));
     const b = YamahaParser.parse(bRaw, 'PAD');
 
-    const kRaw = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD');
+    const kRaw = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD', 'samples/2010-1_PAD.PAD'));
     const k = YamahaParser.parse(kRaw, 'PAD');
 
     console.log('=== BALLOON S910 PAD DETAILS ===');

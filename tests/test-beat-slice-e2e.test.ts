@@ -5,9 +5,10 @@ import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { MidiSongAnalyzer } from '../src/core/parser/midi-song-analyzer';
 import { MidiSliceAssembler } from '../src/core/writer/midi-slice-assembler';
 import { MidiPartAssignMatrix } from '../src/core/writer/midi-part-assign-matrix';
+import { findFile } from './helpers/files';
 
 describe('任務 2-4C: 智慧起音自動偵測與拍級切片 E2E 實戰驗證', () => {
-  const midiPath = 'C:/Users/CM/.gemini/antigravity/brain/efa7139d-39ef-488e-b2d4-677174e8485e/.user_uploaded/media_1795267226707_f0b6a50c.mid';
+  const midiPath = findFile('C:/Users/CM/.gemini/antigravity/brain/efa7139d-39ef-488e-b2d4-677174e8485e/.user_uploaded/media_1795267226707_f0b6a50c.mid', '容易受伤的女人.mid');
   const buf = fs.readFileSync(midiPath);
   const parsed = YamahaParser.parse(new Uint8Array(buf));
   const analysis = MidiSongAnalyzer.analyze(parsed, '容易受伤的女人.mid');

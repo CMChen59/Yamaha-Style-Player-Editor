@@ -159,7 +159,7 @@ describe('Plan A: 空白軌道一鍵啟用 (Add Track & Auto CASM) 核心測試'
     }
     if (typeof (global as any).document === 'undefined') {
       (global as any).document = {
-        createElement: (tag: string) => ({
+        createElement: (tag: string) => ({ setAttribute: () => {},
           tagName: tag.toUpperCase(),
           className: '',
           id: '',

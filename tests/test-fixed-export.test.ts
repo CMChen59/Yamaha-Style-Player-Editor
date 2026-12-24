@@ -3,6 +3,7 @@ import fs from 'fs';
 import { YamahaStyleSynthesizer } from '../src/core/writer/style-synthesizer';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
+import { outputPath } from './helpers/files';
 
 describe('Test Perfect SX920 STY Generation', () => {
   it('generates a 100% compliant PSR-SX920 style file', () => {
@@ -83,7 +84,7 @@ describe('Test Perfect SX920 STY Generation', () => {
     const casmChunk = reParsed.customChunks.find(c => c.id === 'CASM')!;
     expect(casmChunk).toBeDefined();
 
-    fs.writeFileSync('public/samples/test_fixed_sx920.sty', binaryBytes);
+    fs.writeFileSync(outputPath('test_fixed_sx920.sty'), binaryBytes);
     console.log('Successfully written public/samples/test_fixed_sx920.sty:', binaryBytes.length, 'bytes');
   });
 });

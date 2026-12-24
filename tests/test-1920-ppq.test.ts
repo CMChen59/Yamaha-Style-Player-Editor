@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import { YamahaStyleSynthesizer } from '../src/core/writer/style-synthesizer';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
+import { outputPath } from './helpers/files';
 
 describe('Generate 1920 PPQ Style exactly matching SX900 specification', () => {
   it('creates native 1920 PPQ style with Main A first', () => {
@@ -79,7 +80,7 @@ describe('Generate 1920 PPQ Style exactly matching SX900 specification', () => {
     expect(mainA.startTick).toBe(7680);
     console.log('Main A startTick:', mainA.startTick, 'division:', re.division);
 
-    fs.writeFileSync('public/samples/SX920_standard-kit-1.sty', bytes);
+    fs.writeFileSync(outputPath('SX920_standard-kit-1.sty'), bytes);
     console.log('Successfully written public/samples/SX920_standard-kit-1.sty, size:', bytes.length);
   });
 });

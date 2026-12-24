@@ -3,9 +3,10 @@ import * as fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaPadModifier } from '../src/core/writer/pad-modifier';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
+import { hasFiles } from './helpers/files';
 
 describe('月亮代表我的心 PAD 診斷與轉調測試', () => {
-  it('診斷 7006-1, 7006-2, 7006-3 PAD 調性均正確識別為 C 大調', () => {
+  it.skipIf(!hasFiles('D:/Keyboard/節奏檔/月亮代表我的心/7006-1_PAD.PAD', 'D:/Keyboard/節奏檔/月亮代表我的心/7006-2_PAD.PAD', 'D:/Keyboard/節奏檔/月亮代表我的心/7006-3_PAD.PAD'))('診斷 7006-1, 7006-2, 7006-3 PAD 調性均正確識別為 C 大調', () => {
     for (const f of ['7006-1_PAD.PAD', '7006-2_PAD.PAD', '7006-3_PAD.PAD']) {
       const p = 'D:/Keyboard/節奏檔/月亮代表我的心/' + f;
       if (!fs.existsSync(p)) {
@@ -19,7 +20,7 @@ describe('月亮代表我的心 PAD 診斷與轉調測試', () => {
     }
   });
 
-  it('驗證 7006-2_PAD_Eb.PAD 檔案 (C ➔ Eb, +3 半音) 音高完全符合', () => {
+  it.skipIf(!hasFiles('D:/Keyboard/節奏檔/月亮代表我的心 Eb/7006-2_PAD_Eb.PAD'))('驗證 7006-2_PAD_Eb.PAD 檔案 (C ➔ Eb, +3 半音) 音高完全符合', () => {
     const outPath = 'D:/Keyboard/節奏檔/月亮代表我的心 Eb/7006-2_PAD_Eb.PAD';
     if (!fs.existsSync(outPath)) return;
 

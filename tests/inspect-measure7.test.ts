@@ -1,13 +1,14 @@
 import { describe, it } from 'vitest';
 import fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
+import { findFile } from './helpers/files';
 
 describe('Inspect Measure 7 in 2010-1_PAD and Fixed PAD', () => {
   it('prints exact notes in Measure 7', () => {
-    const rawOrig = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD');
+    const rawOrig = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD', 'samples/2010-1_PAD.PAD'));
     const orig = YamahaParser.parse(rawOrig, 'PAD');
 
-    const rawFixed = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010_Intro_CM_Minor_Fixed.PAD');
+    const rawFixed = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010_Intro_CM_Minor_Fixed.PAD', 'samples/2010_Intro_CM_Minor_Fixed.PAD'));
     const fixed = YamahaParser.parse(rawFixed, 'PAD');
 
     const ppq = 480;

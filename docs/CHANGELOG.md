@@ -1,0 +1,42 @@
+# 優化調整變更紀錄
+
+每個階段一個 commit 加一個標籤。要看某階段改了什麼：`git show <標籤>`。
+
+## 還原點總表
+
+| 標籤 | 代表的狀態 |
+| :--- | :--- |
+| `backup-20261224-before-optimize` | 優化開始前（PAD 轉調使用正常） |
+| `stage1-20261224-tests` | 第一階段完成（只改測試與文件） |
+
+回到某個版本（開新分支，不會動到現有版本）：
+
+```powershell
+git switch -c restore-test backup-20261224-before-optimize
+```
+
+整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　第一階段：修好測試
+
+**範圍**：只改 `tests/` 與本紀錄。`src/`、`index.html`、`public/`、`samples/` 沒有任何變更。
+
+**結果**：調整前 579 通過 / 62 失敗 → 調整後 641 通過 / 1 失敗 / 4 略過（共 646）。
+
+**改動內容**
+- 新增 `tests/helpers/files.ts`：測試產出一律寫到系統暫存資料夾；外部素材改為可用專案內同名檔案備援。
+- 原本會覆寫 `public/samples/`、`tests/`、`samples/`、`MIDI/` 或寫到外部磁碟的測試，改寫到暫存資料夾。
+- 假 DOM 補上 `setAttribute` / `getAttribute` 與濾波器方法（原本 48 個編輯器測試因此失敗）。
+- 缺少素材的測試改為明確標示「略過」，不再默默算通過。
+- 更新過時的預期值：緊急消音訊息數（含 Pitch Bend 歸中）、Bank 104-3 PC 0 的原廠音色名稱、低音提琴分類。
+- 修正「零簡體字」檢查：移除繁簡同形的「幻」「翔」。
+
+**本機略過的 4 個測試**：需要 `Balloon.S910.pad`、`D:\Keyboard\節奏檔\月亮代表我的心\` 的 PAD，或 `D:\Downloads\Yamaha\` 的伴奏檔。
+
+**尚未修正的已知問題（1 個失敗測試，刻意保留）**
+- `tests/e2e-slice-intro-b-fixed.test.ts`：MIDI 切片後，來源的 CC1 顫音全部遺失（應有 152 個，實得 0）。
+- 原因：`YamahaStyleModifier.sanitizeAllSectionsEventOrderAndControllers`（`src/core/writer/style-modifier.ts`）會刪除所有段落中途的 CC1 / CC11 / CC64，連剛從來源 MIDI 複製進去的也一起刪掉。停用該步驟後測試即通過。
+- 影響：CC64 延音踏板與 CC11 表情同樣會被刪；其他段落手動畫的控制曲線在下次切片時也可能被清掉（依程式判讀，未另行實測）。
+- 不影響 PAD 轉調。

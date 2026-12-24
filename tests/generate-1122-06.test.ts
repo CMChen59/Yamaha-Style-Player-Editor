@@ -4,6 +4,7 @@ import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { YamahaPadModifier } from '../src/core/writer/pad-modifier';
 import { CasmModifier } from '../src/core/writer/casm-modifier';
+import { outputPath } from './helpers/files';
 
 describe('Generate 1122-06.sty: Eliminate Main C/D Bleed Crash Cymbal & Fix Pad CASM NTT', () => {
   it('cleans Main C/D boundary bleed and optimizes CASM', () => {
@@ -116,11 +117,11 @@ describe('Generate 1122-06.sty: Eliminate Main C/D Bleed Crash Cymbal & Fix Pad 
 
     // 3. Export to tests/1122-06-clean.sty
     const exportedBytes = YamahaWriter.write(parsed);
-    fs.writeFileSync('tests/1122-06-clean.sty', exportedBytes);
+    fs.writeFileSync(outputPath('1122-06-clean.sty'), exportedBytes);
     console.log(`Exported 1122-06-clean.sty (${exportedBytes.length} bytes) to tests!`);
 
     // 4. Verify the newly generated file
-    const verifyParsed = YamahaParser.parse(new Uint8Array(fs.readFileSync('tests/1122-06-clean.sty')), 'STY');
+    const verifyParsed = YamahaParser.parse(new Uint8Array(fs.readFileSync(outputPath('1122-06-clean.sty'))), 'STY');
     const secC = verifyParsed.sections.find(s => s.name === 'Main C')!;
     const secD = verifyParsed.sections.find(s => s.name === 'Main D')!;
 

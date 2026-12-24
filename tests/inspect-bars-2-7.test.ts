@@ -1,13 +1,14 @@
 import { describe, it } from 'vitest';
 import fs from 'fs';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
+import { findFile } from './helpers/files';
 
 describe('Inspect notes across all measures', () => {
   it('prints all 26 notes', () => {
-    const origRaw = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD');
+    const origRaw = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010-1_PAD.PAD', 'samples/2010-1_PAD.PAD'));
     const orig = YamahaParser.parse(origRaw, 'PAD');
 
-    const tmplRaw = fs.readFileSync('D:/Keyboard/節奏檔/空港/2010_Intro_CM_Template.PAD');
+    const tmplRaw = fs.readFileSync(findFile('D:/Keyboard/節奏檔/空港/2010_Intro_CM_Template.PAD', 'samples/2010_Intro_CM_Template.PAD'));
     const tmpl = YamahaParser.parse(tmplRaw, 'PAD');
 
     const ppq = orig.division;

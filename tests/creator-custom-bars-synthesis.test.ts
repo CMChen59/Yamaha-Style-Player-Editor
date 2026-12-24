@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import { YamahaTemplateStyleSynthesizer } from '../src/core/writer/template-style-synthesizer';
 import { YamahaParser } from '../src/core/parser/yamaha-parser';
+import { outputPath } from './helpers/files';
 
 describe('Custom Bars & Yamaha SFF2 Synthesis', () => {
   it('synthesizes non-standard custom measure lengths (Intro A=5 bars, Main A=6 bars, Main B=3 bars, Ending A=3 bars)', () => {
@@ -116,7 +117,7 @@ describe('Custom Bars & Yamaha SFF2 Synthesis', () => {
     expect(notesInMainABars[5]).toBeGreaterThan(notesInMainABars[0]);
 
     // Save test STY for inspection
-    fs.writeFileSync('public/samples/SX920_Custom_Bars_5_6_3.sty', Buffer.from(bytes));
+    fs.writeFileSync(outputPath('SX920_Custom_Bars_5_6_3.sty'), Buffer.from(bytes));
   });
 
   it('generates standard 4-bar style for PSR-SX920 keyboard verification', () => {
@@ -222,7 +223,7 @@ describe('Custom Bars & Yamaha SFF2 Synthesis', () => {
     expect(parsed.hasCasm).toBe(true);
 
     // Save official sample for the user to copy directly to USB and test on Yamaha PSR-SX920 keyboard!
-    fs.writeFileSync('public/samples/SX920_V2_4Bar_Test.sty', Buffer.from(bytes));
+    fs.writeFileSync(outputPath('SX920_V2_4Bar_Test.sty'), Buffer.from(bytes));
     console.log('Successfully generated public/samples/SX920_V2_4Bar_Test.sty (size:', bytes.length, 'bytes)');
   });
 });

@@ -83,9 +83,9 @@ describe('Intro A 音軌同步與 Phrase 1/2 高音域自適應修復驗證', ()
     expect(result.chordVoice.msb).toBe(104);
     expect(result.chordVoice.lsb).toBe(13);
 
-    // Pad 全域音色應校正為爵士雞尾酒鋼琴 (Cocktail Piano, PC 0, Bank 104-3)
+    // Pad 全域音色應校正為原廠 Data List 的 Bank 104-3 / PC 0 音色 (AmbientPiano)
     expect(result.dynamicVoices['Pad']).toBeDefined();
-    expect(result.dynamicVoices['Pad'].name).toContain('Cocktail Piano');
+    expect(result.dynamicVoices['Pad'].name).toContain('AmbientPiano');
     expect(result.dynamicVoices['Pad'].pc).toBe(0);
 
     // 檢查 Intro A 段落

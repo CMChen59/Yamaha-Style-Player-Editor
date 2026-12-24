@@ -4,6 +4,7 @@ import { YamahaParser } from '../src/core/parser/yamaha-parser';
 import { YamahaWriter } from '../src/core/writer/yamaha-writer';
 import { YamahaPadModifier } from '../src/core/writer/pad-modifier';
 import { CasmModifier } from '../src/core/writer/casm-modifier';
+import { outputPath } from './helpers/files';
 
 describe('Generate 1122-05.sty by eliminating boundary bleed notes across all Main sections', () => {
   it('cleanses boundary bleed notes from Main A, B, C, D in 1122-04.sty', () => {
@@ -78,11 +79,11 @@ describe('Generate 1122-05.sty by eliminating boundary bleed notes across all Ma
 
     // Export 1122-05-clean.sty
     const exportedBytes = YamahaWriter.write(parsed);
-    fs.writeFileSync('tests/1122-05-clean.sty', exportedBytes);
+    fs.writeFileSync(outputPath('1122-05-clean.sty'), exportedBytes);
     console.log(`Exported 1122-05-clean.sty (${exportedBytes.length} bytes)`);
 
     // Verify final file
-    const verifyParsed = YamahaParser.parse(new Uint8Array(fs.readFileSync('tests/1122-05-clean.sty')), 'STY');
+    const verifyParsed = YamahaParser.parse(new Uint8Array(fs.readFileSync(outputPath('1122-05-clean.sty'))), 'STY');
     
     // Check Intro B: CC1 = 152, ghost CC11 = 0, root = 0
     const ibRules = CasmModifier.extractPartRules(verifyParsed, 'Intro B');
