@@ -2077,6 +2077,7 @@ export class YamahaStyleModifier {
         return s;
       });
 
+    CasmModifier.removeSectionFromCasm(parsed, sectionName);
     YamahaPadModifier.rebuildTrackRawChunk(track0);
     return true;
   }

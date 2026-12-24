@@ -18,6 +18,7 @@
 | `docs-20261224-work-rules` | 工作約定寫進 `GEMINI.md` |
 | `docs-20261224-slice-eval` | 記錄智慧切片評估 |
 | `feat-20261224-only-sliced-sections` | 切片產生的伴奏只含切入段落（**待實機驗收**） |
+| `fix-20261224-casm-sections` | 移除段落時同步清掉 CASM 名單（**待實機驗收**） |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -26,6 +27,23 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　移除段落時同步清掉 CASM 名單
+
+**起因**：使用者曾遇過只保留部分段落的 STY 在琴上無法載入。比對發現上一版產出檔的 CASM 多列 11 個不存在的段落，正常樣本沒有這種情況。是否為當時的原因**尚未證實**。
+
+**改了什麼**
+- `casm-modifier.ts`：新增 `removeSectionFromCasm`；`style-modifier.ts` 的 `removeSection` 移除段落時一併呼叫。
+
+**驗證**
+- 型別檢查與建置通過；測試 567 通過、4 略過。
+- 三種切入順序改前改後比對：各段落音符與控制器一致，CASM 不再有多餘名稱。
+- 差異：先切其他段落、之後才補切的 Intro B / Ending B，CASM 規則由 13 列變為 8 列；保留的 8 列與原本相同，少掉的是沒有音符的來源聲部。
+- 對照測試檔在 `MIDI/段落載入測試/`，步驟見 `實機驗收清單.md`。
+
+**退回**：`git revert fix-20261224-casm-sections`
 
 ---
 

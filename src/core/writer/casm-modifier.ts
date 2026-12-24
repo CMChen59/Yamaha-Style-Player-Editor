@@ -384,6 +384,70 @@ export class CasmModifier {
   }
 
   /**
+   * 自 CASM 移除指定段落：從各 CSEG 的 Sdec 名單剔除，名單空了的 CSEG 整個拿掉。
+   * 段落已從 Track 0 移除而 CASM 仍列名時，實體琴可能拒絕載入整個檔案。
+   */
+  public static removeSectionFromCasm(parsed: YamahaFileParsed, sectionName: string): void {
+    const casmChunk = parsed.customChunks.find((c) => c.id.trim() === 'CASM');
+    if (!casmChunk?.data) return;
+
+    const data = casmChunk.data instanceof Uint8Array
+      ? casmChunk.data
+      : new Uint8Array(Object.values(casmChunk.data));
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const tagAt = (pos: number) => String.fromCharCode(...data.slice(pos, pos + 4));
+    const normalize = (n: string) => n.toLowerCase().replace(/\s+/g, '');
+    const target = normalize(sectionName);
+
+    const parts: Uint8Array[] = [];
+    let changed = false;
+    let offset = 0;
+    while (offset + 8 <= data.length) {
+      const end = offset + 8 + view.getUint32(offset + 4);
+      let chunk = data.slice(offset, end);
+      // CSEG 的第一個子區塊固定為 Sdec (段落名單)
+      if (tagAt(offset) === 'CSEG' && tagAt(offset + 8) === 'Sdec') {
+        const sdecLen = view.getUint32(offset + 12);
+        const names = new TextDecoder()
+          .decode(data.slice(offset + 16, offset + 16 + sdecLen))
+          .split(/[\x00,]+/)
+          .map((n) => n.trim())
+          .filter(Boolean);
+        const kept = names.filter((n) => normalize(n) !== target);
+        if (kept.length !== names.length) {
+          changed = true;
+          if (kept.length === 0) {
+            offset = end;
+            continue;
+          }
+          const sdec = new TextEncoder().encode(kept.join(','));
+          const rest = data.slice(offset + 16 + sdecLen, end);
+          chunk = new Uint8Array(16 + sdec.length + rest.length);
+          chunk.set(data.slice(offset, offset + 16));
+          chunk.set(sdec, 16);
+          chunk.set(rest, 16 + sdec.length);
+          const chunkView = new DataView(chunk.buffer);
+          chunkView.setUint32(4, chunk.length - 8);
+          chunkView.setUint32(12, sdec.length);
+        }
+      }
+      parts.push(chunk);
+      offset = end;
+    }
+    if (!changed) return;
+
+    const next = new Uint8Array(parts.reduce((sum, c) => sum + c.length, 0));
+    let pos = 0;
+    for (const c of parts) {
+      next.set(c, pos);
+      pos += c.length;
+    }
+    casmChunk.data = next;
+    parsed.casmMappings = YamahaParser.parseCasmMappings(next);
+    parsed.casmEntries = YamahaParser.parseCasmEntries(next);
+  }
+
+  /**
    * 針對特定伴奏段落增量注入或更新特定聲部的 CASM (Ctb2) 轉調規則
    * 100% 保持既有 CASM 二進位結構與各段落/聲部的原始路由對應，不干擾其他聲部與段落！
    */

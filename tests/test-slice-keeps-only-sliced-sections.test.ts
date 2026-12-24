@@ -33,4 +33,22 @@ describe('切片產生的伴奏只含切入過的段落', () => {
     style = slice('Ending B', 67, 72, style);
     expect(exportedSections(style)).toEqual(['Ending B', 'Intro A', 'Main A', 'Main B']);
   });
+
+  /** 匯出檔 CASM 各 Sdec 列出的段落名稱 */
+  function casmSections(bytes: Uint8Array): string[] {
+    const buf = Buffer.from(bytes);
+    const names: string[] = [];
+    for (let i = buf.indexOf('Sdec'); i >= 0; i = buf.indexOf('Sdec', i + 4)) {
+      names.push(...buf.toString('latin1', i + 8, i + 8 + buf.readUInt32BE(i + 4)).split(','));
+    }
+    return names.sort();
+  }
+
+  it('CASM 只列出實際存在的段落 (多列可能造成琴端無法載入)', () => {
+    let style = slice('Intro A', 1, 5);
+    expect(casmSections(YamahaStyleSynthesizer.serializeToStyleFile(style))).toEqual(['Intro A']);
+    style = slice('Main A', 6, 13, style);
+    style = slice('Intro B', 26, 33, style);
+    expect(casmSections(YamahaStyleSynthesizer.serializeToStyleFile(style))).toEqual(['Intro A', 'Intro B', 'Main A']);
+  });
 });
