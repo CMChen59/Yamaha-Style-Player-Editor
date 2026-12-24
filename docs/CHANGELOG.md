@@ -20,6 +20,8 @@
 | `feat-20261224-only-sliced-sections` | 切片產生的伴奏只含切入段落（**待實機驗收**） |
 | `fix-20261224-casm-sections` | 移除段落時同步清掉 CASM 名單（**待實機驗收**） |
 
+另有 `docs-20261224-rgt-notes`：記錄 RGT 分析（只有文件變動，退回用 `git revert docs-20261224-rgt-notes`）。
+
 回到某個版本（開新分支，不會動到現有版本）：
 
 ```powershell
