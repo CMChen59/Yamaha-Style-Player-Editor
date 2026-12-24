@@ -13,6 +13,7 @@
 | `stage3-20261224-escape-names` | 第三階段完成（檔案內的名稱顯示前先跳脫） |
 | `stage4-20261224-docs` | 第四階段：清理清單與文件更正（未刪除任何檔案） |
 | `stage5-20261224-cleanup` | 依清理清單移除舊程式、整理文件 |
+| `fix-20261224-dist-samples` | 修正打包版兩個示範 PAD 按鈕找不到檔案 |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -21,6 +22,20 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　修正打包版的示範 PAD 按鈕
+
+**改了什麼**
+- 把 `2010-1_PAD.PAD`、`2011-2_PAD.PAD` 複製到 `public/samples/`（`samples/` 原檔保留）。
+- 新增 `tests/sample-buttons.test.ts`：首頁每個示範檔都要在 `public/samples/`。
+
+**驗證**
+- 測試 564 通過、4 略過；建置通過。
+- 用打包版 (`vite preview`) 逐一點首頁 6 個示範按鈕，全部載入成功。
+
+**退回**：`git revert fix-20261224-dist-samples`
 
 ---
 
