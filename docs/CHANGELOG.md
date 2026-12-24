@@ -16,6 +16,7 @@
 | `fix-20261224-dist-samples` | 修正打包版兩個示範 PAD 按鈕找不到檔案 |
 | `docs-20261224-claude-md` | 新增 `CLAUDE.md`，讓其他電腦的新對話讀得到進度與工作方式 |
 | `docs-20261224-work-rules` | 工作約定寫進 `GEMINI.md` |
+| `docs-20261224-slice-eval` | 記錄智慧切片評估 |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -24,6 +25,15 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　記錄智慧切片評估
+
+**改了什麼**
+- `docs/智慧切片評估.md`（新增）與 `docs/PROJECT_STATUS.md`：記錄 2-4D 第二階段、4-2 的討論結論與切點填寫表。只有文件變動。
+
+**退回**：`git revert docs-20261224-slice-eval`
 
 ---
 
