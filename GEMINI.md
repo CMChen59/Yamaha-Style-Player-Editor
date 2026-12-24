@@ -150,7 +150,7 @@
     1. **標準 MIDI 事件優先級（`getMidiEventPriority`）**：在同一 Tick 下，事件派發順序鐵律鎖定為：
        `Meta (0~1)` ➔ `NoteOff (2)` ➔ `SysEx (3)` ➔ `CC0 (10)` ➔ `CC32 (11)` ➔ `Program Change (12)` ➔ `CC7 (20)` ➔ `CC10 (21)` ➔ `CC11 (22)` ➔ `其他 CC / PitchBend (25~30)` ➔ `NoteOn (40)`。
        確保琴端在收到 NoteOn 敲響音符前，音色、音量、表情與全域參數已 100% 準備就緒！
-    2. **全域段落時序深層重整（`sanitizeAllSectionsEventOrderAndControllers`）**：全自動切片管線在裝配完成最後一步，強制遍歷所有段落（Main A~D, Intro, Ending, Fill In），清除伴奏軌中的幽靈 CC11/CC1/CC64 曲線，並依據標準事件優先級重新排序，確保產出之 STY 在琴端第 1 拍 100% 乾淨俐落發聲！
+    2. **控制器清除與全域時序重整（2026-12-24 實機驗收，取代原「全域清除 CC11/CC1/CC64」做法）**：舊範本的控制器只在寫入段落前清除，且只清這次要寫入的段落（新建專案時清空所有範本段落）。切片最後的全域整理（`sanitizeAllSectionsEventOrderAndControllers`）只依標準事件優先級調整事件順序，**不刪除任何控制器**。來源 MIDI 的 `CC1` / `CC11` / `CC64` 必須保留；段落結尾時顫音或踏板若仍開著，要補送歸零。
 - **Fill In 過門聲部鏡像與琴端 Auto Fill In 無縫切換鐵律（Fill In Channel Mirroring & Auto Fill In Rule — 2026-11-22 實機驗收鎖定）**：
   - **病因診斷**：
     1. 琴端開啟 `[AUTO FILL IN]` 時，按 `[MAIN A~D]` 會強制中斷當前 Main 段落轉進對應的 `Fill In`。若伴奏檔中的 Fill In 段落未經切片替換（仍殘留舊範本內容），會因聲部通道不對齊（如舊範本缺少鋼琴 Ch 11、鼓點風格迥異）引發「過門突然被掐斷、樂器暴斃中斷或音色變樣」的聽覺斷層。
