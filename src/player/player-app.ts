@@ -291,7 +291,7 @@ export class PlayerApp {
 
         const secNames = sections.map(s => s.nameZh).join('、');
         alert(`🎉 恭喜！已一鍵全自動切片裝配完成：\n【${secNames}】\n共 ${sections.length} 個直通段落已整合進伴奏專案，現為您自動切換至 STY 伴奏工作台！`);
-        this.setWorkspace('STY');
+        this.switchToAssembledStyleMode(sections[0]?.targetSection);
       },
     });
 
@@ -1135,7 +1135,7 @@ export class PlayerApp {
       // 更新樣式資訊
       this.labelStyleTitle.textContent = `🎵 ${name}`;
       const hasSff2 = parsed.tracks.some(t => t.events.some(e => e.channel !== undefined && e.channel >= 8 && e.channel <= 15));
-      this.labelStyleInfo.textContent = `格式: ${hasSff2 ? 'SFF2 (現代高音質)' : 'SFF1'} | 初始速度: ${parsed.bpm} BPM | 拍號: ${parsed.timeSignature.numerator}/${parsed.timeSignature.denominator} | PPQ: ${parsed.division} | 段落數: ${parsed.sections.length}`;
+      this.labelStyleInfo.textContent = `格式: ${hasSff2 ? 'SFF2 (現代高音質)' : 'SFF1'} | 初始速度: ${parsed.bpm} BPM | 拍號: ${parsed.timeSignature.numerator}/${parsed.timeSignature.denominator} | PPQ: ${parsed.division} | 段落數: ${YamahaStyleSynthesizer.getMusicalSections(parsed).length}`;
 
       // 渲染段落按鈕
       this.renderSectionButtons();
@@ -2209,7 +2209,7 @@ export class PlayerApp {
 
     const hasSff2 = style.tracks.some(t => t.events.some(e => e.channel !== undefined && e.channel >= 8 && e.channel <= 15));
     this.labelStyleTitle.textContent = `🎵 ${this.currentFileName}`;
-    this.labelStyleInfo.textContent = `格式: ${hasSff2 ? 'SFF2 (現代高音質)' : 'SFF1'} | 初始速度: ${this.baseBpm} BPM | 拍號: ${style.timeSignature.numerator}/${style.timeSignature.denominator} | PPQ: ${style.division} | 段落數: ${style.sections.length} 個段落`;
+    this.labelStyleInfo.textContent = `格式: ${hasSff2 ? 'SFF2 (現代高音質)' : 'SFF1'} | 初始速度: ${this.baseBpm} BPM | 拍號: ${style.timeSignature.numerator}/${style.timeSignature.denominator} | PPQ: ${style.division} | 段落數: ${YamahaStyleSynthesizer.getMusicalSections(style).length} 個段落`;
 
     this.sliderBpm.value = this.baseBpm.toString();
     this.labelBpmValue.textContent = this.baseBpm.toString();
@@ -2217,7 +2217,8 @@ export class PlayerApp {
     // 渲染段落按鈕並選取剛剛切片組裝或指定的段落
     this.renderSectionButtons();
     const sections = styPlaybackEngine.getSections();
-    const secToSelect = targetSection || this.activeSectionName || (sections.find(s => s.name.toLowerCase() === 'main a') || sections[0])?.name;
+    const current = sections.find(s => s.name === this.activeSectionName)?.name;
+    const secToSelect = targetSection || current || (sections.find(s => s.name.toLowerCase() === 'main a') || sections[0])?.name;
     if (secToSelect) {
       this.selectSection(secToSelect);
     }
@@ -2371,10 +2372,10 @@ export class PlayerApp {
     const badgeSty = document.getElementById('ws-badge-STY');
     if (badgeSty) {
       if (this.workingStyleParsed) {
-        badgeSty.textContent = `已切 ${this.workingStyleParsed.sections.length} 段`;
+        badgeSty.textContent = `已切 ${YamahaStyleSynthesizer.getMusicalSections(this.workingStyleParsed).length} 段`;
         badgeSty.style.color = '#7dd3fc';
       } else if (this.savedStyleParsed) {
-        badgeSty.textContent = `${this.savedStyleParsed.sections.length} 段`;
+        badgeSty.textContent = `${YamahaStyleSynthesizer.getMusicalSections(this.savedStyleParsed).length} 段`;
         badgeSty.style.color = '#7dd3fc';
       } else {
         badgeSty.textContent = '尚未建立';

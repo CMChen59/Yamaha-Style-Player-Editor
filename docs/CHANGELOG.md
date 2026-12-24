@@ -17,6 +17,7 @@
 | `docs-20261224-claude-md` | 新增 `CLAUDE.md`，讓其他電腦的新對話讀得到進度與工作方式 |
 | `docs-20261224-work-rules` | 工作約定寫進 `GEMINI.md` |
 | `docs-20261224-slice-eval` | 記錄智慧切片評估 |
+| `feat-20261224-only-sliced-sections` | 切片產生的伴奏只含切入段落（**待實機驗收**） |
 
 回到某個版本（開新分支，不會動到現有版本）：
 
@@ -25,6 +26,24 @@ git switch -c restore-test backup-20261224-before-optimize
 ```
 
 整包備份：`D:\Vibe Coding\Yamaha-Style-Player-Editor_backups\2026-12-24_優化前\`
+
+---
+
+## 2026-12-24　切片產生的伴奏只含切入段落
+
+**改了什麼**
+- `midi-slice-assembler.ts`：由內建範本建立新伴奏時，沒切入的段落整段移除，之後切入再補建。載入既有 STY 再切入的情況不受影響。
+- `player-app.ts`：一鍵自動組裝後，段落按鈕改為顯示新伴奏（原本停在舊的伴奏）；段落數不再把 `SFF` / `SInt` 設定區算進去。
+- `GEMINI.md`：更新對應鐵律。
+
+**驗證**
+- 型別檢查與建置通過；測試 566 通過、4 略過（含新增 2 項）。
+- 同一首歌切 4 段，改前改後比對：保留段落的音符、控制器與 CASM 完全一致。
+- 瀏覽器一鍵組裝後只顯示 3 個段落，可匯出。
+- CASM 區塊裡仍列有已移除段落的名稱（原本移除那 4 段時也是如此）。
+- **尚未在 PSR-SX920 驗收**，項目見 `實機驗收清單.md`。
+
+**退回**：`git revert feat-20261224-only-sliced-sections`
 
 ---
 
