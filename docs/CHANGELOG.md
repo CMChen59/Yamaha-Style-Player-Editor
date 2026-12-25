@@ -36,6 +36,15 @@ git switch -c restore-test backup-20261224-before-optimize
 
 ---
 
+## 2026-12-25　收工記錄：RGT 進度與新建 RGT 需求
+
+**改了什麼**
+- 只改文件：進度表、分析筆記、`GEMINI.md` 的 RGT 寫入鐵律、`CLAUDE.md` 待確認事項。
+
+**退回**：`git revert docs-20261225-rgt-handoff`
+
+---
+
 ## 2026-12-25　RGT 註冊記憶：加入 Right 2、3
 
 **改了什麼**

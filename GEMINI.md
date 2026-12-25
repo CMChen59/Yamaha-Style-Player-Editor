@@ -210,6 +210,13 @@
   3. **二進位時序與休止空檔防護鐵律**：新增/替換/刪除曲中音色切換點時（`insertPadVoiceChange` / `replacePadVoiceChangeAtIndex` / `removePadVoiceChangeAtIndex`），必須嚴守 **`CC0 (MSB) ➔ CC32 (LSB) ➔ Program Change (PC)` 排在同 Tick 之 `NoteOn` 之前**，並維持 100% Delta-Time 守恆（音符 0 偏移）；刪除時強制保留最後 1 筆初始音色防呆；插入前自動檢查前方休止空檔（`checkVoiceSwitchRestGap`，建議 `≥ 0.25 拍`）防切前音尾音。
   4. **雙音源播放排程與點選試聽連動鐵律**：`StyPlaybackEngine` 於 Song/PAD 模式完整排程曲中 `CC0 ➔ CC32 ➔ PC`（實體琴 Web MIDI 提前 `2ms` 發送，Web Audio 依每顆音符 `relTick` 即時切換 `ChordSynth` 模型，播放起點與 Loop 重播強制歸位初始音色）；在單軌鋼琴捲軸點選不同小節音符時，試聽（`previewNote(..., relTick)`）、工具列音色名稱與甜區提示同步跟隨該區段樂器切換，並在小節尺規繪製 `🔄` 切換旗幟與垂直虛線分隔線。
 
+- **RGT 註冊記憶寫入鐵律（2026-12-25 PSR-SX920 實機驗收鎖定）**：
+  - 只在琴上存好的 RGT 上改位元組，不認得的區塊一律原封不動；一律另存新檔。
+  - 聲部參數區塊 Right 1 / 2 / 3 = `0B` / `0F` / `17`，位元組 0 = 開關 (7F 開、00 關)、1～3 = MSB / LSB / PC、6 = 音量、13 = Reverb。
+  - 依音色庫換音色：寫 MSB / LSB / PC 並把音色路徑區塊 (`42` / `43` / `45`) 清成 2 bytes 的 0。區塊長度改變時，須同步更新記憶區塊長度與檔頭的檔案大小。
+  - 路徑 `D:/音色/…` 是琴的 Preset 音色，勿再誤認為使用者資料夾。
+  - 新欄位未經對照檔與上琴驗證，不得寫入。細節見 [`docs/RGT分析筆記.md`](docs/RGT分析筆記.md)。
+
 ---
 
 ## 三、 上工與收工標準作業程序 (Session Lifecycle & Sync SOP)
