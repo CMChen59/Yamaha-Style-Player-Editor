@@ -36,6 +36,20 @@ git switch -c restore-test backup-20261224-before-optimize
 
 ---
 
+## 2026-12-25　RGT 註冊記憶：加入 Right 2、3
+
+**改了什麼**
+- RGT 視窗以分頁切換 Right 1 / 2 / 3，各聲部可改開關、音色、音量、Reverb。
+
+**驗證**
+- 測試 576 通過、2 略過；建置通過。
+- 網頁把 Right 2、3 開啟並設定數值，另存的檔案與已在 PSR-SX920 驗收的 `聲部F.rgt` 逐位元組相同。
+- Right 2、3 的「換音色」尚未上琴驗證。
+
+**退回**：`git revert feat-20261225-rgt-right23`
+
+---
+
 ## 2026-12-25　RGT 註冊記憶：由內建音色庫挑選
 
 **改了什麼**
