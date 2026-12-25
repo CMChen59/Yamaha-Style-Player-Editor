@@ -36,6 +36,20 @@ git switch -c restore-test backup-20261224-before-optimize
 
 ---
 
+## 2026-12-25　RGT 註冊記憶：Right1 音量 / Reverb 編輯
+
+**改了什麼**
+- 新增 `src/core/rgt/rgt-file.ts`、`src/player/rgt-editor-modal.ts`；工作台列加「🎛️ RGT 註冊記憶」按鈕。
+- 可逐組修改或批次套用到勾選的記憶；另存為 `原檔名_改.rgt`。
+
+**驗證**
+- 測試 573 通過、2 略過；建置通過；瀏覽器用 `新不了情.rgt` 操作確認只改到指定位元組。
+- 欄位位置：手工產生的 `新不了情 改1.rgt` 已在 PSR-SX920 驗收。網頁另存的檔案尚未上琴。
+
+**退回**：`git revert feat-20261225-rgt-volume-reverb`
+
+---
+
 ## 2026-12-24　修正：切出的 STY 無法載入（結束標記留在音軌中途）
 
 **現象**：琴上顯示 `Data has not been loaded properly.`。

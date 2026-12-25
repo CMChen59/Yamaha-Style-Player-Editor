@@ -32,6 +32,7 @@ import {
   type YamahaPartType
 } from '../core/writer/midi-part-assign-matrix';
 import { escapeHtml } from './escape-html';
+import { openRgtEditorModal } from './rgt-editor-modal';
 
 // Yamaha 標準 8 伴奏聲部定義
 interface PartDef {
@@ -426,6 +427,8 @@ export class PlayerApp {
     });
 
     // 【任務 5-2】內建互動式樂理與技術參考手冊開啟按鈕
+    document.getElementById('btn-open-rgt-editor')?.addEventListener('click', () => openRgtEditorModal());
+
     document.getElementById('btn-open-reference-center')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.openReferenceCenterModal('casm');
