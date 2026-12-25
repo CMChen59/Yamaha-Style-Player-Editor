@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseRgt, applyRgtEdits } from '../src/core/rgt/rgt-file';
+import { parseRgt, applyRgtEdits, extractRgtVoice } from '../src/core/rgt/rgt-file';
 
 const ascii = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
 const u16 = (n: number) => [n >> 8, n & 255];
@@ -7,18 +7,23 @@ const gpm = (id: number, data: number[]) => [...ascii('GPm'), id, ...u16(data.le
 const bhd = (type: number, data: number[]) => [...ascii('BHd'), type, ...u16(data.length), ...data];
 
 /** 合成的最小 RGT：兩個標頭區塊、兩組有聲部的記憶、一組空白記憶 */
-function sample(): Uint8Array {
-  const voice = [0x7f, 0, 113, 75, 16, 122, 115, 64, 0, 0, 68, 88, 68, 45, 0];
+function sample(msb = 0, path = 'D:/a.swv'): Uint8Array {
+  const voice = [0x7f, msb, 113, 75, 16, 122, 115, 64, 0, 0, 68, 88, 68, 45, 0];
   const slot = () =>
-    bhd(0, [...gpm(0x01, ascii('New Regist')), ...gpm(0x09, [0, 0, ...ascii('I:/a.sty')]), ...gpm(0x0b, voice)]);
-  return new Uint8Array([
-    ...ascii('SpfF'), 0, 0,
+    bhd(0, [
+      ...gpm(0x01, ascii('New Regist')), ...gpm(0x09, [0, 0, ...ascii('I:/a.sty')]),
+      ...gpm(0x0b, voice), ...gpm(0x0d, [msb, 1, 2]), ...gpm(0x42, [0, 0, ...ascii(path)]),
+    ]);
+  const bytes = new Uint8Array([
+    ...ascii('SpfF'), ...Array(12).fill(0), 0, 0, 0, 0,
     ...bhd(1, [0, 1, 0xff]),
     ...bhd(2, [0, 0]),
     ...slot(), ...slot(),
     ...bhd(0, gpm(0x01, ascii('Empty'))),
     ...ascii('FEnd'), 0, 0,
   ]);
+  new DataView(bytes.buffer).setUint32(16, bytes.length);
+  return bytes;
 }
 
 describe('RGT 讀寫', () => {
@@ -39,6 +44,19 @@ describe('RGT 讀寫', () => {
     expect(out.filter((b, i) => b !== src[i])).toHaveLength(1);
     expect(parseRgt(out)[1].right1).toMatchObject({ volume: 11, reverb: 45 });
     expect(parseRgt(out)[0].right1!.volume).toBe(115);
+  });
+
+  it('換音色時整組複製、保留原本音量與 Reverb，並更新長度欄位', () => {
+    const donor = sample(104, 'D:/longer-voice-name.nlv');
+    const src = applyRgtEdits(sample(), [{ button: 2, volume: 90 }]);
+    const out = applyRgtEdits(src, [{ button: 2, voice: extractRgtVoice(donor, 1) }]);
+    const slots = parseRgt(out);
+    expect(slots[1].right1).toMatchObject({ msb: 104, volume: 90, reverb: 45, voicePath: 'D:/longer-voice-name.nlv' });
+    expect(slots[0].right1).toMatchObject({ msb: 0, voicePath: 'D:/a.swv' });
+    expect(slots).toHaveLength(3);
+    expect(new DataView(out.buffer).getUint32(16)).toBe(out.length);
+    // 換回原音色後應與換之前完全相同
+    expect(applyRgtEdits(out, [{ button: 2, voice: extractRgtVoice(src, 1) }])).toEqual(src);
   });
 
   it('超出範圍、空白記憶或非 RGT 檔案時拒絕', () => {

@@ -1,4 +1,4 @@
-import { parseRgt, applyRgtEdits, type RgtSlot, type RgtEdit } from '../core/rgt/rgt-file';
+import { parseRgt, applyRgtEdits, extractRgtVoice, type RgtSlot, type RgtEdit, type RgtVoice } from '../core/rgt/rgt-file';
 import { findYamahaVoice } from '../core/data/yamaha-voices';
 import { escapeHtml } from './escape-html';
 
@@ -24,7 +24,7 @@ export function openRgtEditorModal(): void {
   backdrop.innerHTML = `
     <div role="dialog" aria-label="RGT 註冊記憶編輯" style="background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:12px;width:min(820px,100%);max-height:90vh;display:flex;flex-direction:column;font-size:0.83rem;">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #334155;">
-        <strong>🎛️ RGT 註冊記憶（Right1 音量 / Reverb）</strong>
+        <strong>🎛️ RGT 註冊記憶（Right1 音色 / 音量 / Reverb）</strong>
         <button type="button" id="rgt-close" style="${btn}">關閉</button>
       </div>
       <div style="padding:12px 16px;overflow:auto;">
@@ -45,6 +45,13 @@ export function openRgtEditorModal(): void {
             <button type="button" id="rgt-apply" style="${btn}">套用</button>
             <button type="button" id="rgt-save" style="${btn}margin-left:auto;">💾 另存新 RGT</button>
           </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid #334155;">
+            <span>換音色（套用到勾選的記憶）：</span>
+            <label>來源檔 <input type="file" id="rgt-donor" accept=".rgt,.RGT"></label>
+            <select id="rgt-donor-slot" aria-label="音色來源記憶" style="${num}width:auto;max-width:100%;"></select>
+            <button type="button" id="rgt-apply-voice" style="${btn}">套用音色</button>
+            <div style="width:100%;color:#94a3b8;">未選來源檔時，使用目前這個檔案。沒出現過的音色，請先在琴上存進任一 RGT。原本的音量與 Reverb 會保留。</div>
+          </div>
         </div>
       </div>
     </div>`;
@@ -57,6 +64,17 @@ export function openRgtEditorModal(): void {
   let fileName = '';
   let slots: RgtSlot[] = [];
   let dirty = false;
+  let donor: Uint8Array | null = null;
+  /** 尚未另存的換音色：記憶編號 → 新音色 */
+  const voices = new Map<number, RgtVoice>();
+
+  const donorSelect = $<HTMLSelectElement>('#rgt-donor-slot');
+  const listDonorVoices = (list: RgtSlot[]) => {
+    donorSelect.innerHTML = list
+      .filter((s) => s.right1)
+      .map((s) => `<option value="${s.button}">記憶 ${s.button}：${escapeHtml(voiceLabel(s.right1!))}</option>`)
+      .join('');
+  };
 
   const inputs = () => Array.from(rows.querySelectorAll<HTMLInputElement>('input[type="number"]'));
   const checks = () => Array.from(rows.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not(:disabled)'));
@@ -86,6 +104,10 @@ export function openRgtEditorModal(): void {
       source = bytes;
       fileName = file.name;
       dirty = false;
+      voices.clear();
+      donor = null;
+      $<HTMLInputElement>('#rgt-donor').value = '';
+      listDonorVoices(slots);
       message.textContent = '';
       rows.innerHTML = slots
         .map((s) => {
@@ -95,7 +117,7 @@ export function openRgtEditorModal(): void {
           return `<tr style="border-top:1px solid #334155;">
             <td style="padding:6px 4px;"><label><input type="checkbox" value="${s.button}" ${r ? 'checked' : 'disabled'}> ${s.button}</label></td>
             <td>${escapeHtml(baseName(s.stylePath) || '—')}</td>
-            <td>${r ? escapeHtml(voiceLabel(r)) : '（空白記憶）'}</td>
+            <td data-voice="${s.button}">${r ? escapeHtml(voiceLabel(r)) : '（空白記憶）'}</td>
             <td>${field('volume')}</td><td>${field('reverb')}</td>
           </tr>`;
         })
@@ -133,6 +155,41 @@ export function openRgtEditorModal(): void {
     message.textContent = count ? `已套用 ${count} 個欄位，尚未另存。` : '沒有可套用的項目：請勾選記憶並填入數值。';
   });
 
+  $<HTMLInputElement>('#rgt-donor').addEventListener('change', async (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    try {
+      const bytes = file ? new Uint8Array(await file.arrayBuffer()) : null;
+      listDonorVoices(bytes ? parseRgt(bytes) : slots);
+      donor = bytes;
+      message.textContent = '';
+    } catch (err) {
+      donor = null;
+      listDonorVoices(slots);
+      message.textContent = `無法讀取音色來源：${(err as Error).message}`;
+    }
+  });
+
+  $('#rgt-apply-voice').addEventListener('click', () => {
+    const selected = checks().filter((c) => c.checked).map((c) => Number(c.value));
+    const from = donor ?? source;
+    if (!from || !donorSelect.value || selected.length === 0) {
+      message.textContent = '請勾選記憶並選擇音色來源。';
+      return;
+    }
+    try {
+      const voice = extractRgtVoice(from, Number(donorSelect.value));
+      const label = donorSelect.selectedOptions[0].textContent!.replace(/^記憶 \d+：/, '');
+      for (const button of selected) {
+        voices.set(button, voice);
+        rows.querySelector(`[data-voice="${button}"]`)!.textContent = `➜ ${label}`;
+      }
+      dirty = true;
+      message.textContent = `已替 ${selected.length} 組記憶指定音色，尚未另存。`;
+    } catch (err) {
+      message.textContent = `無法套用音色：${(err as Error).message}`;
+    }
+  });
+
   $('#rgt-save').addEventListener('click', () => {
     if (!source) return;
     // 只寫入與原檔不同的值
@@ -143,7 +200,10 @@ export function openRgtEditorModal(): void {
       const value = input.value.trim() === '' ? NaN : Number(input.value);
       if (value !== slots[button - 1].right1![key]) edits.push({ button, [key]: value });
     }
+    voices.forEach((voice, button) => edits.push({ button, voice }));
     try {
+      // 換音色保留原本音量與 Reverb，所以要放在數值修改之前套用
+      edits.sort((a, b) => Number(!a.voice) - Number(!b.voice));
       const out = applyRgtEdits(source, edits);
       const url = URL.createObjectURL(new Blob([out as BlobPart], { type: 'application/octet-stream' }));
       const a = document.createElement('a');
@@ -152,7 +212,7 @@ export function openRgtEditorModal(): void {
       a.click();
       URL.revokeObjectURL(url);
       dirty = false;
-      message.textContent = `已另存 ${a.download}（變更 ${edits.length} 個欄位）。原檔沒有改動。`;
+      message.textContent = `已另存 ${a.download}（變更 ${edits.length - voices.size} 個欄位、${voices.size} 組音色）。原檔沒有改動。`;
     } catch (err) {
       message.textContent = `無法另存：${(err as Error).message}`;
     }

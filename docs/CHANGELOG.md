@@ -36,6 +36,19 @@ git switch -c restore-test backup-20261224-before-optimize
 
 ---
 
+## 2026-12-25　RGT 註冊記憶：Right1 換音色
+
+**改了什麼**
+- RGT 視窗可從目前檔案或另一個 RGT 的某組記憶取用 Right1 音色，套用到勾選的記憶；音量與 Reverb 保留。
+
+**驗證**
+- 測試 574 通過、2 略過；建置通過。
+- 網頁用 `新不了情 3.rgt` 當來源換 8 組音色，另存的檔案與已在 PSR-SX920 驗收的 `換音色A.rgt` 逐位元組相同。
+
+**退回**：`git revert feat-20261225-rgt-voice`
+
+---
+
 ## 2026-12-25　RGT 註冊記憶：Right1 音量 / Reverb 編輯
 
 **改了什麼**

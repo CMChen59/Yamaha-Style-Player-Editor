@@ -7,7 +7,9 @@
 - 聲部區塊 `0B` 是 Right1：位元組 6 = 音量、13 = Reverb。只改這兩個位元組的檔案在 PSR-SX920 載入正常，8 組數值正確。
 - 記憶內容是類型 0 的 `BHd` 區塊（`BHd` + 1 byte 類型 + 2 bytes 長度），依序對應按鈕 1～8；空白記憶沒有 `0B` 區塊。
 - 程式：`src/core/rgt/rgt-file.ts`、`src/player/rgt-editor-modal.ts`。
-- 尚缺：換音色的對照檔（原檔按記憶 1、只換 Right1 音色、按 MEMORY → 1 後另存）；Right2 / Right3 / Left 對應哪個區塊。
+- 換音色：整塊複製來源記憶的 `0B`、`0D`、`42` 區塊（保留目標的音量與 Reverb），同時更新記憶區塊長度與檔頭位移 16 起 4 bytes 的檔案大小。PanPipes → CFX ConcertGrand 的檔案已在 PSR-SX920 驗收。
+- `07`、`26`、`3E` 在琴上換音色時也會變動，但不複製也聽不出差異，故不處理。
+- 尚缺：Right2 / Right3 / Left 對應哪個區塊（需要各存一個對照檔）。
 
 ## 使用者的目的
 
