@@ -59,6 +59,16 @@ describe('RGT 讀寫', () => {
     expect(applyRgtEdits(out, [{ button: 2, voice: extractRgtVoice(src, 1) }])).toEqual(src);
   });
 
+  it('依音色庫換音色只寫編號並清空路徑', () => {
+    const src = sample();
+    const out = applyRgtEdits(src, [{ button: 2, voiceCode: { msb: 104, lsb: 21, pc: 0 } }]);
+    const slots = parseRgt(out);
+    expect(slots[1].right1).toMatchObject({ msb: 104, lsb: 21, pc: 0, volume: 115, reverb: 45, voicePath: '' });
+    expect(slots[0].right1).toMatchObject({ msb: 0, voicePath: 'D:/a.swv' });
+    expect(out.length).toBe(src.length - 'D:/a.swv'.length);
+    expect(new DataView(out.buffer).getUint32(16)).toBe(out.length);
+  });
+
   it('超出範圍、空白記憶或非 RGT 檔案時拒絕', () => {
     expect(() => applyRgtEdits(sample(), [{ button: 1, volume: 128 }])).toThrow();
     expect(() => applyRgtEdits(sample(), [{ button: 3, reverb: 10 }])).toThrow();

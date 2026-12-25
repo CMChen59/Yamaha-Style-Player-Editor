@@ -438,13 +438,14 @@ export class VoicePickerModal {
     channel: number,
     partLabel: string,
     currentVoice: PartVoiceInfo | null,
-    onSelect: (channel: number, voice: YamahaVoice) => void
+    onSelect: (channel: number, voice: YamahaVoice) => void,
+    badgeText?: string
   ) {
     this.currentChannel = channel;
     this.onSelectCallback = onSelect;
 
     // 更新標題聲部標籤
-    this.targetTrackBadge.textContent = `目標聲部: CH ${channel + 1} - ${partLabel}`;
+    this.targetTrackBadge.textContent = badgeText ?? `目標聲部: CH ${channel + 1} - ${partLabel}`;
 
     // 依據聲部性質智慧預選最適分類
     if (channel === 8 || channel === 9) {

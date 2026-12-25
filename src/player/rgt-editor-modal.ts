@@ -1,24 +1,26 @@
-import { parseRgt, applyRgtEdits, extractRgtVoice, type RgtSlot, type RgtEdit, type RgtVoice } from '../core/rgt/rgt-file';
+import { parseRgt, applyRgtEdits, extractRgtVoice, type RgtSlot, type RgtEdit } from '../core/rgt/rgt-file';
 import { findYamahaVoice } from '../core/data/yamaha-voices';
+import type { VoicePickerModal } from './voice-picker-modal';
 import { escapeHtml } from './escape-html';
 
 const baseName = (path: string) => path.split('/').pop() ?? '';
 
 function voiceLabel(right1: NonNullable<RgtSlot['right1']>): string {
-  const code = `${right1.msb}-${right1.lsb}-${right1.pc}`;
+  // PC 依琴面板習慣顯示 1 起算，與音色庫一致
+  const code = `${right1.msb}-${right1.lsb}-${right1.pc + 1}`;
   // 有檔案路徑的是使用者 / 擴充音色，內建音色庫查不到
   const name = baseName(right1.voicePath) || findYamahaVoice(right1.msb, right1.lsb, right1.pc)?.name || '未知音色';
   return `${name} (${code})`;
 }
 
 /** RGT 註冊記憶編輯視窗：Right1 音量 / Reverb，可逐組修改或批次套用 */
-export function openRgtEditorModal(): void {
+export function openRgtEditorModal(voicePicker: VoicePickerModal): void {
   if (document.getElementById('rgt-editor-backdrop')) return;
 
   const backdrop = document.createElement('div');
   backdrop.id = 'rgt-editor-backdrop';
   backdrop.style.cssText =
-    'position:fixed;inset:0;background:rgba(2,6,23,0.75);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;';
+    'position:fixed;inset:0;background:rgba(2,6,23,0.75);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
   const btn = 'border:1px solid rgba(167,139,250,0.5);background:rgba(139,92,246,0.2);color:#ddd6fe;border-radius:6px;padding:6px 12px;cursor:pointer;';
   const num = 'width:64px;background:#0f172a;border:1px solid #475569;color:#f1f5f9;border-radius:6px;padding:4px 6px;';
   backdrop.innerHTML = `
@@ -47,11 +49,18 @@ export function openRgtEditorModal(): void {
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px;padding-top:12px;border-top:1px solid #334155;">
             <span>換音色（套用到勾選的記憶）：</span>
+            <button type="button" id="rgt-pick-voice" style="${btn}">🎹 從內建音色庫挑選</button>
+            <div style="width:100%;color:#94a3b8;">音量、Reverb 與其他聲部設定沿用原本的。</div>
+          </div>
+          <details style="margin-top:10px;">
+            <summary style="cursor:pointer;color:#94a3b8;">或從 RGT 複製整組音色設定（含琴上調好的效果）</summary>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px;">
             <label>來源檔 <input type="file" id="rgt-donor" accept=".rgt,.RGT"></label>
             <select id="rgt-donor-slot" aria-label="音色來源記憶" style="${num}width:auto;max-width:100%;"></select>
             <button type="button" id="rgt-apply-voice" style="${btn}">套用音色</button>
-            <div style="width:100%;color:#94a3b8;">未選來源檔時，使用目前這個檔案。沒出現過的音色，請先在琴上存進任一 RGT。原本的音量與 Reverb 會保留。</div>
-          </div>
+            <div style="width:100%;color:#94a3b8;">未選來源檔時，使用目前這個檔案。原本的音量與 Reverb 會保留。</div>
+            </div>
+          </details>
         </div>
       </div>
     </div>`;
@@ -66,7 +75,7 @@ export function openRgtEditorModal(): void {
   let dirty = false;
   let donor: Uint8Array | null = null;
   /** 尚未另存的換音色：記憶編號 → 新音色 */
-  const voices = new Map<number, RgtVoice>();
+  const voices = new Map<number, Pick<RgtEdit, 'voice' | 'voiceCode'>>();
 
   const donorSelect = $<HTMLSelectElement>('#rgt-donor-slot');
   const listDonorVoices = (list: RgtSlot[]) => {
@@ -169,8 +178,35 @@ export function openRgtEditorModal(): void {
     }
   });
 
+  const selectedButtons = () => checks().filter((c) => c.checked).map((c) => Number(c.value));
+  const assignVoice = (buttons: number[], change: Pick<RgtEdit, 'voice' | 'voiceCode'>, label: string) => {
+    for (const button of buttons) {
+      voices.set(button, change);
+      rows.querySelector(`[data-voice="${button}"]`)!.textContent = `➜ ${label}`;
+    }
+    dirty = true;
+    message.textContent = `已替 ${buttons.length} 組記憶指定音色，尚未另存。`;
+  };
+
+  $('#rgt-pick-voice').addEventListener('click', () => {
+    const selected = selectedButtons();
+    if (selected.length === 0) {
+      message.textContent = '請先勾選要換音色的記憶。';
+      return;
+    }
+    const first = slots[selected[0] - 1].right1!;
+    voicePicker.open(
+      0,
+      'Right1',
+      { channel: 0, msb: first.msb, lsb: first.lsb, pc: first.pc, voiceName: '', category: '' },
+      (_channel, v) =>
+        assignVoice(selected, { voiceCode: { msb: v.msb, lsb: v.lsb, pc: v.pc } }, `${v.name} (${v.msb}-${v.lsb}-${v.pc + 1})`),
+      `RGT Right1：記憶 ${selected.join('、')}`,
+    );
+  });
+
   $('#rgt-apply-voice').addEventListener('click', () => {
-    const selected = checks().filter((c) => c.checked).map((c) => Number(c.value));
+    const selected = selectedButtons();
     const from = donor ?? source;
     if (!from || !donorSelect.value || selected.length === 0) {
       message.textContent = '請勾選記憶並選擇音色來源。';
@@ -179,12 +215,7 @@ export function openRgtEditorModal(): void {
     try {
       const voice = extractRgtVoice(from, Number(donorSelect.value));
       const label = donorSelect.selectedOptions[0].textContent!.replace(/^記憶 \d+：/, '');
-      for (const button of selected) {
-        voices.set(button, voice);
-        rows.querySelector(`[data-voice="${button}"]`)!.textContent = `➜ ${label}`;
-      }
-      dirty = true;
-      message.textContent = `已替 ${selected.length} 組記憶指定音色，尚未另存。`;
+      assignVoice(selected, { voice }, label);
     } catch (err) {
       message.textContent = `無法套用音色：${(err as Error).message}`;
     }
@@ -200,10 +231,10 @@ export function openRgtEditorModal(): void {
       const value = input.value.trim() === '' ? NaN : Number(input.value);
       if (value !== slots[button - 1].right1![key]) edits.push({ button, [key]: value });
     }
-    voices.forEach((voice, button) => edits.push({ button, voice }));
+    voices.forEach((change, button) => edits.push({ button, ...change }));
     try {
       // 換音色保留原本音量與 Reverb，所以要放在數值修改之前套用
-      edits.sort((a, b) => Number(!a.voice) - Number(!b.voice));
+      edits.sort((a, b) => Number(!(a.voice || a.voiceCode)) - Number(!(b.voice || b.voiceCode)));
       const out = applyRgtEdits(source, edits);
       const url = URL.createObjectURL(new Blob([out as BlobPart], { type: 'application/octet-stream' }));
       const a = document.createElement('a');

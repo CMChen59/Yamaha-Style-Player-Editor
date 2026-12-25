@@ -427,7 +427,7 @@ export class PlayerApp {
     });
 
     // 【任務 5-2】內建互動式樂理與技術參考手冊開啟按鈕
-    document.getElementById('btn-open-rgt-editor')?.addEventListener('click', () => openRgtEditorModal());
+    document.getElementById('btn-open-rgt-editor')?.addEventListener('click', () => openRgtEditorModal(this.voicePicker));
 
     document.getElementById('btn-open-reference-center')?.addEventListener('click', (e) => {
       e.stopPropagation();

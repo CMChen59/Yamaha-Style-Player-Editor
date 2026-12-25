@@ -1,14 +1,16 @@
 /**
  * Yamaha RGT (Registration Memory) 讀寫。結構見 docs/RGT分析筆記.md。
- * 音量 / Reverb 原地改位元組；換音色整塊複製琴上存好的聲部區塊。其他內容原封不動。
+ * 音量 / Reverb 原地改位元組；換音色可只寫音色編號，或整塊複製琴上存好的聲部區塊。其他內容原封不動。
  */
 
 /** Right1 聲部區塊代號與欄位位置 (2026-12-24 PSR-SX920 實機驗證) */
 const RIGHT1_BLOCK = 0x0b;
 const OFFSET_VOLUME = 6;
 const OFFSET_REVERB = 13;
+/** 音色檔路徑區塊；清空 (只留 2 bytes 的 0) 後琴只依音色編號載入 */
+const PATH_BLOCK = 0x42;
 /** 換音色要一起複製的區塊：聲部參數、聲部效果、音色檔路徑 (2026-12-25 實機驗證) */
-const VOICE_BLOCKS = [RIGHT1_BLOCK, 0x0d, 0x42];
+const VOICE_BLOCKS = [RIGHT1_BLOCK, 0x0d, PATH_BLOCK];
 /** 檔頭記錄整個檔案大小的位置 (4 bytes) */
 const OFFSET_FILE_SIZE = 16;
 
@@ -40,6 +42,8 @@ export interface RgtEdit {
   reverb?: number;
   /** 換音色；目標原本的音量與 Reverb 會保留 */
   voice?: RgtVoice;
+  /** 依內建音色庫換音色；只寫編號並清空路徑，聲部參數與效果沿用原本的 (2026-12-25 實機驗證) */
+  voiceCode?: { msb: number; lsb: number; pc: number };
 }
 
 interface Span { start: number; length: number; }
@@ -154,6 +158,15 @@ export function applyRgtEdits(bytes: Uint8Array, edits: RgtEdit[]): Uint8Array {
     if (edit.voice) {
       for (const [id, data] of edit.voice.blocks) out = replaceBlock(out, edit.button, id, data);
       span = readSlotBlocks(out)[edit.button - 1].get(RIGHT1_BLOCK)!;
+    }
+    if (edit.voiceCode) {
+      const { msb, lsb, pc } = edit.voiceCode;
+      if (![msb, lsb, pc].every((v) => Number.isInteger(v) && v >= 0 && v <= 127)) throw new Error('音色編號不正確');
+      if (readSlotBlocks(out)[edit.button - 1].has(PATH_BLOCK)) {
+        out = replaceBlock(out, edit.button, PATH_BLOCK, new Uint8Array(2));
+        span = readSlotBlocks(out)[edit.button - 1].get(RIGHT1_BLOCK)!;
+      }
+      out.set([msb, lsb, pc], span.start + 1);
     }
     out[span.start + OFFSET_VOLUME] = volume;
     out[span.start + OFFSET_REVERB] = reverb;
